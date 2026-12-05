@@ -24,12 +24,23 @@
             padding: 36px 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
         }
         h1 { margin: 0 0 6px; font-size: 24px; color: #0f172a; text-align: center; }
-        .subtitle { color: #64748b; font-size: 13px; margin-bottom: 24px; text-align: center; }
+        .subtitle { color: #64748b; font-size: 13px; margin-bottom: 20px; text-align: center; }
+        .pause-banner {
+            display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+            padding: 14px 16px; border-radius: 12px; font-size: 13px; line-height: 1.6;
+            margin-bottom: 18px; font-weight: 500;
+        }
+        .storage-meter {
+            text-align: right; font-size: 11px; color: #64748b; margin-bottom: 8px;
+        }
         .drop-zone {
             border: 2px dashed #cbd5e1; border-radius: 14px; padding: 28px 20px;
             background: #f8fafc; cursor: pointer; text-align: center; transition: 0.2s;
         }
         .drop-zone:hover, .drop-zone.dragover { border-color: #6366f1; background: #eef2ff; }
+        .drop-zone.disabled {
+            opacity: 0.5; pointer-events: none; background: #e2e8f0; border-color: #94a3b8;
+        }
         .drop-icon { font-size: 36px; margin-bottom: 6px; }
         .drop-text { font-size: 15px; font-weight: 600; color: #334155; }
         .drop-sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
@@ -46,7 +57,7 @@
             background: #4f46e5; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer;
         }
         .upload-btn:hover { background: #4338ca; }
-        .upload-btn:disabled { background: #94a3b8; }
+        .upload-btn:disabled { background: #94a3b8; cursor: not-allowed; }
         #result {
             margin-top: 24px; padding: 18px; background: #f1f5f9; border-radius: 12px; display: none;
         }
@@ -69,6 +80,14 @@
     <div class="container">
         <h1>ファイルURL公開ツール</h1>
         <p class="subtitle">HTML・画像・PDFなどを共有URLとして公開</p>
+
+        <div class="pause-banner" id="pauseBanner">
+            ⛔ <strong>新規アップロード一時休止中</strong><br>
+            サーバーの保存容量が上限に達したため、新しいファイルのアップロードを自動的に休止しています。<br>
+            既存のファイルの閲覧・編集・削除は引き続き利用できます（空き容量ができると自動で再開します）。
+        </div>
+
+        <div class="storage-meter" id="storageMeter">容量確認中...</div>
 
         <div class="drop-zone" id="dropZone">
             <div class="drop-icon">📁</div>
@@ -124,13 +143,44 @@
         const dropZone = document.getElementById('dropZone');
         const fileInput = document.getElementById('fileInput');
         const fileInfo = document.getElementById('fileInfo');
+        const uploadBtn = document.getElementById('uploadBtn');
+        let isPaused = false;
 
-        dropZone.addEventListener('click', () => fileInput.click());
-        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        function setPausedUI(paused, usedMB, maxMB) {
+            isPaused = paused;
+            if (usedMB !== undefined && maxMB !== undefined) {
+                document.getElementById('storageMeter').textContent = `現在の使用容量: ${usedMB} MB / ${maxMB} MB`;
+            }
+            if (paused) {
+                document.getElementById('pauseBanner').style.display = 'block';
+                dropZone.classList.add('disabled');
+                uploadBtn.disabled = true;
+                uploadBtn.textContent = '容量上限のためアップロード休止中';
+            } else {
+                document.getElementById('pauseBanner').style.display = 'none';
+                dropZone.classList.remove('disabled');
+                uploadBtn.disabled = false;
+                uploadBtn.textContent = 'アップロードしてURL発行';
+            }
+        }
+
+        async function checkStatus() {
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                setPausedUI(data.paused, data.usedMB, data.maxMB);
+            } catch (e) {
+                document.getElementById('storageMeter').textContent = '';
+            }
+        }
+        checkStatus();
+
+        dropZone.addEventListener('click', () => { if (!isPaused) fileInput.click(); });
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); if (!isPaused) dropZone.classList.add('dragover'); });
         dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
         dropZone.addEventListener('drop', (e) => {
             e.preventDefault(); dropZone.classList.remove('dragover');
-            if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; updateFileInfo(); }
+            if (!isPaused && e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; updateFileInfo(); }
         });
         fileInput.addEventListener('change', updateFileInfo);
 
@@ -147,13 +197,14 @@
         }
 
         async function uploadFile() {
+            if (isPaused) return;
             if (!fileInput.files[0]) return alert('ファイルを選択してください');
 
             const expireType = document.querySelector('input[name="expireType"]:checked').value;
             const expireDays = document.getElementById('expireDays').value;
 
-            const btn = document.getElementById('uploadBtn');
-            btn.disabled = true; btn.textContent = 'アップロード中...';
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = 'アップロード中...';
 
             const formData = new FormData();
             formData.append('file', fileInput.files[0]);
@@ -169,13 +220,20 @@
                     document.getElementById('codeInput').value = data.deleteCode;
                     document.getElementById('openLink').href = data.url;
                     document.getElementById('result').style.display = 'block';
+                    checkStatus();
                 } else {
                     alert(data.error || 'アップロードに失敗しました');
+                    if (data.paused) {
+                        setPausedUI(true);
+                    } else {
+                        uploadBtn.disabled = false;
+                        uploadBtn.textContent = 'アップロードしてURL発行';
+                    }
                 }
             } catch (e) {
                 alert('通信エラーが発生しました');
-            } finally {
-                btn.disabled = false; btn.textContent = 'アップロードしてURL発行';
+                uploadBtn.disabled = false;
+                uploadBtn.textContent = 'アップロードしてURL発行';
             }
         }
 
