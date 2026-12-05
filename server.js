@@ -25,7 +25,6 @@ function hashText(text) {
     return crypto.createHash('sha256').update(String(text)).digest('hex');
 }
 
-// メタデータ（有効期限・削除コード・公開者パスワード等）の保存と取得
 async function saveMeta(filename, meta) {
     const metaBuffer = Buffer.from(JSON.stringify(meta), 'utf-8');
     await supabase.storage
@@ -49,7 +48,6 @@ async function deleteFileAndMeta(filename) {
     await supabase.storage.from(BUCKET_NAME).remove([filename, `meta/${filename}.json`]);
 }
 
-// 削除申請リストの取得・保存
 async function getRequests() {
     const { data, error } = await supabase.storage
         .from(BUCKET_NAME)
@@ -69,7 +67,6 @@ async function saveRequests(requests) {
         });
 }
 
-// HTMLページ用ルーティング
 app.get('/delete', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'delete.html'));
 });
@@ -82,19 +79,15 @@ app.get('/admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
-// 1. ファイルアップロードAPI
+// 1. ファイルアップロードAPI（公開者専用パスワード自動発行）
 app.post('/upload', upload.single('file'), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'ファイルが選択されていません' });
         }
 
-        const { expireType, expireDays, ownerPassword } = req.body;
-        if (!ownerPassword || ownerPassword.trim().length < 4) {
-            return res.status(400).json({ error: '公開者専用パスワードは4文字以上で設定してください' });
-        }
+        const { expireType, expireDays } = req.body;
 
-        // 有効期限の計算（最大120日≒4ヶ月、または無制限）
         let expiresAt = null;
         if (expireType === 'days') {
             const days = parseInt(expireDays, 10);
@@ -104,7 +97,10 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
         }
 
+        // 削除コード（8桁）と公開者専用パスワード（12桁）を自動生成
         const deleteCode = crypto.randomBytes(4).toString('hex');
+        const ownerPassword = crypto.randomBytes(6).toString('hex');
+
         const uniqueId = Date.now() + '-' + Math.round(Math.random() * 1E6);
         const ext = path.extname(req.file.originalname);
         const storedFilename = `${uniqueId}${ext}`;
@@ -123,7 +119,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             originalName: req.file.originalname,
             mimeType: req.file.mimetype,
             deleteCodeHash: hashText(deleteCode),
-            ownerPasswordHash: hashText(ownerPassword.trim()),
+            ownerPasswordHash: hashText(ownerPassword),
             expiresAt: expiresAt,
             createdAt: Date.now()
         };
@@ -133,6 +129,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
         res.json({
             url: `${baseUrl}/files/${storedFilename}`,
             deleteCode: deleteCode,
+            ownerPassword: ownerPassword,
             expiresAt: expiresAt
         });
     } catch (err) {
@@ -168,7 +165,7 @@ app.post('/api/delete', async (req, res) => {
     }
 });
 
-// 3. 削除申請API（削除コードを忘れた人用）
+// 3. 削除申請API
 app.post('/api/delete-request', async (req, res) => {
     try {
         const { url, reason } = req.body;
@@ -238,7 +235,6 @@ app.post('/api/manage/update', upload.single('file'), async (req, res) => {
             return res.status(403).json({ error: 'パスワードが違います' });
         }
 
-        // 有効期限の更新
         if (expireType === 'days') {
             const days = parseInt(expireDays, 10);
             if (isNaN(days) || days < 1 || days > 120) {
@@ -249,7 +245,6 @@ app.post('/api/manage/update', upload.single('file'), async (req, res) => {
             meta.expiresAt = null;
         }
 
-        // 新しいファイルが選択されていれば中身を上書き（URLはそのまま維持）
         if (req.file) {
             const { error } = await supabase.storage
                 .from(BUCKET_NAME)
@@ -270,7 +265,7 @@ app.post('/api/manage/update', upload.single('file'), async (req, res) => {
     }
 });
 
-// 6. 管理者用API（削除申請の一覧取得・承認削除・却下）
+// 6. 管理者用API
 app.post('/api/admin/requests', async (req, res) => {
     if (req.body.adminPassword !== ADMIN_PASSWORD) {
         return res.status(403).json({ error: '管理者パスワードが違います' });
@@ -298,7 +293,7 @@ app.post('/api/admin/action', async (req, res) => {
     res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
 });
 
-// 7. 実データ配信（有効期限チェック付き）
+// 7. 実データ配信
 app.get('/raw/:filename', async (req, res) => {
     try {
         const filename = path.basename(req.params.filename);
@@ -324,7 +319,7 @@ app.get('/raw/:filename', async (req, res) => {
     }
 });
 
-// 8. 共有URLアクセス時の免責画面（有効期限チェック付き）
+// 8. 共有URLアクセス時の免責画面
 app.get('/files/:filename', async (req, res) => {
     const filename = path.basename(req.params.filename);
     const meta = await getMeta(filename);
