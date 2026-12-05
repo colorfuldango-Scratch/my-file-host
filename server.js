@@ -16,6 +16,9 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
 const supabase = createClient(supabaseUrl, supabaseKey);
 const BUCKET_NAME = 'uploads';
 
+// 自動休止する容量ライン（950MB）
+const MAX_STORAGE_BYTES = 950 * 1024 * 1024;
+
 const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 }
@@ -23,6 +26,33 @@ const upload = multer({
 
 function hashText(text) {
     return crypto.createHash('sha256').update(String(text)).digest('hex');
+}
+
+// バケット全体の現在の使用容量（バイト）を計算
+async function getBucketUsageBytes() {
+    let totalBytes = 0;
+    const folders = ['', 'meta', 'system'];
+
+    for (const folder of folders) {
+        let offset = 0;
+        const limit = 1000;
+        while (true) {
+            const { data, error } = await supabase.storage
+                .from(BUCKET_NAME)
+                .list(folder, { limit, offset });
+
+            if (error || !data || data.length === 0) break;
+
+            for (const item of data) {
+                if (item.metadata && typeof item.metadata.size === 'number') {
+                    totalBytes += item.metadata.size;
+                }
+            }
+            if (data.length < limit) break;
+            offset += limit;
+        }
+    }
+    return totalBytes;
 }
 
 async function saveMeta(filename, meta) {
@@ -67,6 +97,7 @@ async function saveRequests(requests) {
         });
 }
 
+// HTMLページ用ルーティング
 app.get('/delete', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'delete.html'));
 });
@@ -79,11 +110,41 @@ app.get('/admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
-// 1. ファイルアップロードAPI（公開者専用パスワード自動発行）
+// 0. サーバーのアップロード受付状態・容量確認API
+app.get('/api/status', async (req, res) => {
+    try {
+        const usedBytes = await getBucketUsageBytes();
+        const paused = usedBytes >= MAX_STORAGE_BYTES;
+        res.json({
+            paused: paused,
+            usedMB: (usedBytes / (1024 * 1024)).toFixed(1),
+            maxMB: Math.round(MAX_STORAGE_BYTES / (1024 * 1024))
+        });
+    } catch (err) {
+        res.json({ paused: false, usedMB: '0.0', maxMB: 950 });
+    }
+});
+
+// 1. ファイルアップロードAPI（容量上限チェック付き）
 app.post('/upload', upload.single('file'), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'ファイルが選択されていません' });
+        }
+
+        // 容量制限チェック
+        const usedBytes = await getBucketUsageBytes();
+        if (usedBytes >= MAX_STORAGE_BYTES) {
+            return res.status(503).json({
+                paused: true,
+                error: 'サーバーの保存容量が上限に達したため、新規アップロードを自動的に休止しています。'
+            });
+        }
+        if (usedBytes + req.file.size > MAX_STORAGE_BYTES) {
+            return res.status(503).json({
+                paused: true,
+                error: 'このファイルを追加すると保存容量の上限を超えるため、アップロードを停止しました。'
+            });
         }
 
         const { expireType, expireDays } = req.body;
@@ -97,7 +158,6 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
         }
 
-        // 削除コード（8桁）と公開者専用パスワード（12桁）を自動生成
         const deleteCode = crypto.randomBytes(4).toString('hex');
         const ownerPassword = crypto.randomBytes(6).toString('hex');
 
@@ -112,7 +172,16 @@ app.post('/upload', upload.single('file'), async (req, res) => {
                 upsert: false
             });
 
-        if (error) throw error;
+        if (error) {
+            // Supabase側から容量制限エラーが返った場合も休止扱い
+            if (error.statusCode === '413' || (error.message && error.message.toLowerCase().includes('quota'))) {
+                return res.status(503).json({
+                    paused: true,
+                    error: 'ストレージ容量の上限に達したため、アップロードを休止しました。'
+                });
+            }
+            throw error;
+        }
 
         const meta = {
             filename: storedFilename,
