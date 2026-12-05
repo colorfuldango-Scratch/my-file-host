@@ -19,9 +19,10 @@ const BUCKET_NAME = 'uploads';
 // 自動休止する容量ライン（950MB）
 const MAX_STORAGE_BYTES = 950 * 1024 * 1024;
 
+// 1ファイル最大50MBまで許可
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024 }
+    limits: { fileSize: 50 * 1024 * 1024 }
 });
 
 function hashText(text) {
@@ -125,7 +126,7 @@ app.get('/api/status', async (req, res) => {
     }
 });
 
-// 1. ファイルアップロードAPI（容量上限チェック付き）
+// 1. ファイルアップロードAPI（容量上限チェック＆パスワード自動発行）
 app.post('/upload', upload.single('file'), async (req, res) => {
     try {
         if (!req.file) {
@@ -173,7 +174,6 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             });
 
         if (error) {
-            // Supabase側から容量制限エラーが返った場合も休止扱い
             if (error.statusCode === '413' || (error.message && error.message.toLowerCase().includes('quota'))) {
                 return res.status(503).json({
                     paused: true,
@@ -468,6 +468,14 @@ app.get('/files/:filename', async (req, res) => {
         </body>
         </html>
     `);
+});
+
+// ファイルサイズ超過（50MB超え）時のエラーハンドリング
+app.use((err, req, res, next) => {
+    if (err && err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(413).json({ error: 'ファイルサイズが大きすぎます（最大50MBまで）' });
+    }
+    next(err);
 });
 
 app.listen(PORT, () => {
