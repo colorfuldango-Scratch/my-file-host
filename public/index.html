@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>簡易ファイル公開サイト</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; }
+        .box { border: 2px dashed #ccc; padding: 30px; text-align: center; border-radius: 8px; }
+        #result { margin-top: 20px; padding: 15px; background: #f0f8ff; display: none; word-break: break-all; }
+    </style>
+</head>
+<body>
+    <h2>ファイルをURLとして公開</h2>
+    <div class="box">
+        <input type="file" id="fileInput"><br><br>
+        <button onclick="uploadFile()">アップロードしてURL発行</button>
+    </div>
+
+    <div id="result">
+        <p><strong>公開URL:</strong></p>
+        <a id="fileLink" href="" target="_blank"></a>
+    </div>
+
+    <script>
+        async function uploadFile() {
+            const input = document.getElementById('fileInput');
+            if (!input.files[0]) return alert('ファイルを選択してください');
+
+            const formData = new FormData();
+            formData.append('file', input.files[0]);
+
+            const res = await fetch('/upload', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (data.url) {
+                const link = document.getElementById('fileLink');
+                link.href = data.url;
+                link.textContent = data.url;
+                document.getElementById('result').style.display = 'block';
+            } else {
+                alert('エラーが発生しました');
+            }
+        }
+    </script>
+</body>
+</html>
