@@ -98,6 +98,18 @@
         <div id="fileInfo"></div>
 
         <div class="form-group">
+            <label class="form-label">公開方法（アクセス時の動作）</label>
+            <div class="radio-group">
+                <label class="radio-item">
+                    <input type="radio" name="displayMode" value="inline" checked> そのままブラウザで表示する
+                </label>
+                <label class="radio-item">
+                    <input type="radio" name="displayMode" value="download"> 表示せずにダウンロードさせる
+                </label>
+            </div>
+        </div>
+
+        <div class="form-group">
             <label class="form-label">公開日数（最大120日 ≒ 4ヶ月）</label>
             <div class="radio-group">
                 <label class="radio-item">
@@ -201,6 +213,7 @@
             if (!fileInput.files[0]) return alert('ファイルを選択してください');
             if (fileInput.files[0].size > 50 * 1024 * 1024) return alert('ファイルサイズが50MBを超えています');
 
+            const displayMode = document.querySelector('input[name="displayMode"]:checked').value;
             const expireType = document.querySelector('input[name="expireType"]:checked').value;
             const expireDays = document.getElementById('expireDays').value;
 
@@ -209,6 +222,7 @@
 
             const formData = new FormData();
             formData.append('file', fileInput.files[0]);
+            formData.append('displayMode', displayMode);
             formData.append('expireType', expireType);
             formData.append('expireDays', expireDays);
 
