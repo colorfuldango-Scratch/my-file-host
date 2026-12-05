@@ -39,9 +39,6 @@
         .form-label { display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 6px; }
         .radio-group { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
         .radio-item { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
-        .input-field {
-            width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px;
-        }
         .days-box { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
         .days-input { width: 100px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
         .upload-btn {
@@ -58,7 +55,7 @@
         .copy-row { display: flex; gap: 8px; }
         .copy-input { flex: 1; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff; }
         .copy-btn { padding: 9px 14px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-size: 12px; font-weight: bold; cursor: pointer; }
-        .warn { font-size: 11px; color: #dc2626; margin-top: 6px; }
+        .warn { font-size: 11px; color: #dc2626; margin-top: 8px; line-height: 1.5; }
         .open-link { display: inline-block; margin-top: 12px; font-size: 13px; color: #4f46e5; font-weight: bold; text-decoration: none; }
     </style>
 </head>
@@ -97,11 +94,6 @@
             </div>
         </div>
 
-        <div class="form-group">
-            <label class="form-label">公開者専用パスワード（編集・期限変更用・4文字以上）</label>
-            <input type="password" id="ownerPassword" class="input-field" placeholder="後からファイルを差し替え・編集するときに使います">
-        </div>
-
         <button class="upload-btn" id="uploadBtn" onclick="uploadFile()">アップロードしてURL発行</button>
 
         <div id="result">
@@ -111,12 +103,19 @@
                 <button class="copy-btn" onclick="copyText('urlInput', this)">コピー</button>
             </div>
 
-            <div class="res-label">削除コード（削除ページで使用）:</div>
+            <div class="res-label">公開者専用パスワード（編集・期限変更用・自動発行）:</div>
+            <div class="copy-row">
+                <input type="text" id="ownerPassInput" class="copy-input" readonly style="font-weight:bold; color:#059669;">
+                <button class="copy-btn" onclick="copyText('ownerPassInput', this)">コピー</button>
+            </div>
+
+            <div class="res-label">削除コード（削除ページで使用・自動発行）:</div>
             <div class="copy-row">
                 <input type="text" id="codeInput" class="copy-input" readonly style="font-weight:bold; color:#dc2626;">
                 <button class="copy-btn" onclick="copyText('codeInput', this)">コピー</button>
             </div>
-            <div class="warn">※ 削除コードと公開者専用パスワードは必ず控えておいてください。</div>
+
+            <div class="warn">※ 公開者専用パスワードと削除コードは再発行できません。必ず控えておいてください。</div>
             <a id="openLink" class="open-link" href="" target="_blank">公開ページを開く ↗</a>
         </div>
     </div>
@@ -149,8 +148,6 @@
 
         async function uploadFile() {
             if (!fileInput.files[0]) return alert('ファイルを選択してください');
-            const ownerPassword = document.getElementById('ownerPassword').value.trim();
-            if (ownerPassword.length < 4) return alert('公開者専用パスワードを4文字以上で入力してください');
 
             const expireType = document.querySelector('input[name="expireType"]:checked').value;
             const expireDays = document.getElementById('expireDays').value;
@@ -162,13 +159,13 @@
             formData.append('file', fileInput.files[0]);
             formData.append('expireType', expireType);
             formData.append('expireDays', expireDays);
-            formData.append('ownerPassword', ownerPassword);
 
             try {
                 const res = await fetch('/upload', { method: 'POST', body: formData });
                 const data = await res.json();
                 if (res.ok && data.url) {
                     document.getElementById('urlInput').value = data.url;
+                    document.getElementById('ownerPassInput').value = data.ownerPassword;
                     document.getElementById('codeInput').value = data.deleteCode;
                     document.getElementById('openLink').href = data.url;
                     document.getElementById('result').style.display = 'block';
