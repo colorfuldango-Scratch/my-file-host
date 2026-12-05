@@ -3,44 +3,263 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>簡易ファイル公開サイト</title>
+    <title>FileShare - ファイルをURLで簡単公開</title>
     <style>
-        body { font-family: sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; }
-        .box { border: 2px dashed #ccc; padding: 30px; text-align: center; border-radius: 8px; }
-        #result { margin-top: 20px; padding: 15px; background: #f0f8ff; display: none; word-break: break-all; }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            color: #1e293b;
+        }
+        .container {
+            background: #ffffff;
+            width: 100%;
+            max-width: 520px;
+            border-radius: 20px;
+            padding: 40px 32px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        }
+        h1 {
+            margin: 0 0 8px;
+            font-size: 26px;
+            color: #0f172a;
+        }
+        .subtitle {
+            color: #64748b;
+            font-size: 14px;
+            margin-bottom: 28px;
+        }
+        .drop-zone {
+            border: 2px dashed #cbd5e1;
+            border-radius: 14px;
+            padding: 36px 20px;
+            background: #f8fafc;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: #6366f1;
+            background: #eef2ff;
+        }
+        .drop-icon {
+            font-size: 40px;
+            margin-bottom: 10px;
+        }
+        .drop-text {
+            font-size: 15px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+        .drop-sub {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+        #fileInput {
+            display: none;
+        }
+        #fileInfo {
+            margin-top: 16px;
+            font-size: 14px;
+            color: #4f46e5;
+            font-weight: 600;
+            display: none;
+        }
+        .upload-btn {
+            margin-top: 22px;
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            background: #4f46e5;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+        .upload-btn:hover {
+            background: #4338ca;
+        }
+        .upload-btn:active {
+            transform: scale(0.99);
+        }
+        .upload-btn:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+        #result {
+            margin-top: 28px;
+            padding: 18px;
+            background: #f1f5f9;
+            border-radius: 12px;
+            display: none;
+            text-align: left;
+        }
+        .result-label {
+            font-size: 12px;
+            font-weight: bold;
+            color: #475569;
+            margin-bottom: 8px;
+        }
+        .url-box {
+            display: flex;
+            gap: 8px;
+        }
+        .url-input {
+            flex: 1;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 13px;
+            background: #ffffff;
+            color: #0f172a;
+        }
+        .copy-btn {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 8px;
+            background: #0f172a;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .copy-btn:hover {
+            background: #334155;
+        }
+        .open-link {
+            display: inline-block;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #4f46e5;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .open-link:hover {
+            text-decoration: underline;
+        }
+        .footer-note {
+            margin-top: 24px;
+            font-size: 11px;
+            color: #94a3b8;
+            line-height: 1.5;
+        }
     </style>
 </head>
 <body>
-    <h2>ファイルをURLとして公開</h2>
-    <div class="box">
-        <input type="file" id="fileInput"><br><br>
-        <button onclick="uploadFile()">アップロードしてURL発行</button>
-    </div>
+    <div class="container">
+        <h1>ファイルURL公開ツール</h1>
+        <p class="subtitle">HTML・画像・PDFなどをアップロードして共有URLを発行</p>
 
-    <div id="result">
-        <p><strong>公開URL:</strong></p>
-        <a id="fileLink" href="" target="_blank"></a>
+        <div class="drop-zone" id="dropZone">
+            <div class="drop-icon">📁</div>
+            <div class="drop-text">クリックしてファイルを選択</div>
+            <div class="drop-sub">またはここにファイルをドラッグ＆ドロップ（最大10MB）</div>
+            <input type="file" id="fileInput">
+        </div>
+
+        <div id="fileInfo"></div>
+
+        <button class="upload-btn" id="uploadBtn" onclick="uploadFile()">アップロードしてURL発行</button>
+
+        <div id="result">
+            <div class="result-label">発行された共有URL:</div>
+            <div class="url-box">
+                <input type="text" id="urlInput" class="url-input" readonly>
+                <button class="copy-btn" id="copyBtn" onclick="copyUrl()">コピー</button>
+            </div>
+            <a id="openLink" class="open-link" href="" target="_blank">新しいタブで開く ↗</a>
+        </div>
+
+        <div class="footer-note">
+            ※ 発行されたURLを開くと免責事項の確認画面が表示されます。<br>
+            ※ サーバー再起動時にファイルは自動削除されます。
+        </div>
     </div>
 
     <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const uploadBtn = document.getElementById('uploadBtn');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                updateFileInfo();
+            }
+        });
+
+        fileInput.addEventListener('change', updateFileInfo);
+
+        function updateFileInfo() {
+            if (fileInput.files[0]) {
+                const f = fileInput.files[0];
+                const sizeKB = (f.size / 1024).toFixed(1);
+                fileInfo.textContent = `選択中: ${f.name} (${sizeKB} KB)`;
+                fileInfo.style.display = 'block';
+            }
+        }
+
         async function uploadFile() {
-            const input = document.getElementById('fileInput');
-            if (!input.files[0]) return alert('ファイルを選択してください');
+            if (!fileInput.files[0]) return alert('ファイルを選択してください');
+
+            uploadBtn.disabled = true;
+            uploadBtn.textContent = 'アップロード中...';
 
             const formData = new FormData();
-            formData.append('file', input.files[0]);
+            formData.append('file', fileInput.files[0]);
 
-            const res = await fetch('/upload', { method: 'POST', body: formData });
-            const data = await res.json();
+            try {
+                const res = await fetch('/upload', { method: 'POST', body: formData });
+                const data = await res.json();
 
-            if (data.url) {
-                const link = document.getElementById('fileLink');
-                link.href = data.url;
-                link.textContent = data.url;
-                document.getElementById('result').style.display = 'block';
-            } else {
-                alert('エラーが発生しました');
+                if (data.url) {
+                    document.getElementById('urlInput').value = data.url;
+                    document.getElementById('openLink').href = data.url;
+                    document.getElementById('result').style.display = 'block';
+                } else {
+                    alert(data.error || 'エラーが発生しました');
+                }
+            } catch (err) {
+                alert('通信エラーが発生しました');
+            } finally {
+                uploadBtn.disabled = false;
+                uploadBtn.textContent = 'アップロードしてURL発行';
             }
+        }
+
+        function copyUrl() {
+            const urlInput = document.getElementById('urlInput');
+            urlInput.select();
+            navigator.clipboard.writeText(urlInput.value);
+            const copyBtn = document.getElementById('copyBtn');
+            copyBtn.textContent = 'コピー完了!';
+            setTimeout(() => copyBtn.textContent = 'コピー', 2000);
         }
     </script>
 </body>
