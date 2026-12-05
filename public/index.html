@@ -92,7 +92,7 @@
         <div class="drop-zone" id="dropZone">
             <div class="drop-icon">📁</div>
             <div class="drop-text">クリックしてファイルを選択</div>
-            <div class="drop-sub">またはドラッグ＆ドロップ（最大10MB）</div>
+            <div class="drop-sub">またはドラッグ＆ドロップ（最大50MB）</div>
             <input type="file" id="fileInput">
         </div>
         <div id="fileInfo"></div>
@@ -199,6 +199,7 @@
         async function uploadFile() {
             if (isPaused) return;
             if (!fileInput.files[0]) return alert('ファイルを選択してください');
+            if (fileInput.files[0].size > 50 * 1024 * 1024) return alert('ファイルサイズが50MBを超えています');
 
             const expireType = document.querySelector('input[name="expireType"]:checked').value;
             const expireDays = document.getElementById('expireDays').value;
