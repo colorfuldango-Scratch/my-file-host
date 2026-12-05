@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ファイルの削除・削除申請</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; margin: 0; display: flex; flex-direction: column; align-items: center; padding: 20px 16px; color: #1e293b;
+        }
+        .nav {
+            width: 100%; max-width: 560px; display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;
+        }
+        .nav a {
+            background: rgba(255,255,255,0.2); color: #fff; text-decoration: none; padding: 8px 16px;
+            border-radius: 99px; font-size: 13px; font-weight: bold;
+        }
+        .nav a.active, .nav a:hover { background: #ffffff; color: #4f46e5; }
+        .container {
+            background: #ffffff; width: 100%; max-width: 560px; border-radius: 20px;
+            padding: 32px 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+        h1 { margin: 0 0 20px; font-size: 22px; text-align: center; color: #0f172a; }
+        .box { padding: 20px; border-radius: 14px; margin-bottom: 24px; }
+        .box-red { background: #fff1f2; border: 1px solid #fecdd3; }
+        .box-amber { background: #fffbeb; border: 1px solid #fde68a; margin-bottom: 0; }
+        h2 { margin: 0 0 8px; font-size: 16px; }
+        .box-red h2 { color: #9f1239; }
+        .box-amber h2 { color: #92400e; }
+        p { margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.5; }
+        input, textarea {
+            width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px;
+            font-size: 13px; margin-bottom: 10px; background: #fff; font-family: inherit;
+        }
+        button {
+            width: 100%; padding: 12px; border: none; border-radius: 8px; color: #fff;
+            font-size: 14px; font-weight: bold; cursor: pointer;
+        }
+        .btn-red { background: #e11d48; }
+        .btn-red:hover { background: #be123c; }
+        .btn-amber { background: #d97706; }
+        .btn-amber:hover { background: #b45309; }
+        .admin-link { display: block; text-align: center; margin-top: 18px; font-size: 12px; color: rgba(255,255,255,0.8); text-decoration: none; }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <a href="/">📤 アップロード</a>
+        <a href="/manage">✏️ 公開ファイルの編集</a>
+        <a href="/delete" class="active">🗑️ 削除・削除申請</a>
+    </nav>
+
+    <div class="container">
+        <h1>ファイルの削除・削除申請</h1>
+
+        <div class="box box-red">
+            <h2>🗑️ 削除コードで今すぐ削除</h2>
+            <p>アップロード時に発行された「削除コード」をお持ちの場合は、すぐに完全削除できます。</p>
+            <input type="text" id="delUrl" placeholder="公開URL（例: https://.../files/xxxx.html）">
+            <input type="text" id="delCode" placeholder="削除コード（例: a1b2c3d4）">
+            <button class="btn-red" onclick="deleteNow()">ファイルを完全に削除する</button>
+        </div>
+
+        <div class="box box-amber">
+            <h2>📩 削除申請（削除コードを忘れた場合）</h2>
+            <p>削除コードを紛失した場合や、権利侵害・問題のあるファイルを見つけた場合はこちらから削除を申請できます。</p>
+            <input type="text" id="reqUrl" placeholder="削除を申請するファイルの公開URL">
+            <textarea id="reqReason" rows="3" placeholder="申請理由を入力してください（例：削除コードを紛失したため、自分がアップロードしたファイルと証明できる内容など）"></textarea>
+            <button class="btn-amber" onclick="sendRequest()">削除申請を送信する</button>
+        </div>
+    </div>
+
+    <a href="/admin" class="admin-link">管理者メニュー（申請確認）</a>
+
+    <script>
+        async function deleteNow() {
+            const url = document.getElementById('delUrl').value.trim();
+            const deleteCode = document.getElementById('delCode').value.trim();
+            if (!url || !deleteCode) return alert('URLと削除コードを入力してください');
+            if (!confirm('本当に削除しますか？元に戻せません。')) return;
+
+            const res = await fetch('/api/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, deleteCode })
+            });
+            const data = await res.json();
+            alert(data.message || data.error);
+            if (res.ok) {
+                document.getElementById('delUrl').value = '';
+                document.getElementById('delCode').value = '';
+            }
+        }
+
+        async function sendRequest() {
+            const url = document.getElementById('reqUrl').value.trim();
+            const reason = document.getElementById('reqReason').value.trim();
+            if (!url || !reason) return alert('対象URLと申請理由を入力してください');
+
+            const res = await fetch('/api/delete-request', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, reason })
+            });
+            const data = await res.json();
+            alert(data.message || data.error);
+            if (res.ok) {
+                document.getElementById('reqUrl').value = '';
+                document.getElementById('reqReason').value = '';
+            }
+        }
+    </script>
+</body>
+</html>
