@@ -167,7 +167,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             });
         }
 
-        const { expireType, expireDays } = req.body;
+        const { expireType, expireDays, displayMode } = req.body;
 
         let expiresAt = null;
         if (expireType === 'days') {
@@ -178,6 +178,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
         }
 
+        const mode = displayMode === 'download' ? 'download' : 'inline';
         const deleteCode = crypto.randomBytes(4).toString('hex');
         const ownerPassword = crypto.randomBytes(6).toString('hex');
 
@@ -207,6 +208,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             filename: storedFilename,
             originalName: originalName,
             mimeType: req.file.mimetype,
+            displayMode: mode,
             deleteCodeHash: hashText(deleteCode),
             ownerPasswordHash: hashText(ownerPassword),
             expiresAt: expiresAt,
@@ -382,7 +384,7 @@ app.post('/api/admin/action', async (req, res) => {
     res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
 });
 
-// 7. 実データ配信（HTML等の文字コード・MIMEタイプ補正付き）
+// 7. 実データ配信（アップロード時に指定された表示/ダウンロード設定に従う）
 app.get('/raw/:filename', async (req, res) => {
     try {
         const filename = path.basename(req.params.filename);
@@ -401,10 +403,20 @@ app.get('/raw/:filename', async (req, res) => {
         if (error || !data) return res.status(404).send('ファイルが見つかりません');
 
         const arrayBuffer = await data.arrayBuffer();
+
+        if (meta.displayMode === 'download') {
+            const encodedName = encodeURIComponent(meta.originalName || filename);
+            res.setHeader('Content-Type', 'application/octet-stream');
+            res.setHeader(
+                'Content-Disposition',
+                `attachment; filename="${filename}"; filename*=UTF-8''${encodedName}`
+            );
+            return res.send(Buffer.from(arrayBuffer));
+        }
+
         const ext = path.extname(filename).toLowerCase();
         let contentType = meta.mimeType || data.type || 'application/octet-stream';
 
-        // HTMLやテキスト系はUTF-8を明示してブラウザ内で正常にスクリプト・日本語が動くようにする
         if (ext === '.html' || ext === '.htm' || contentType.includes('text/html')) {
             contentType = 'text/html; charset=utf-8';
         } else if (ext === '.css') {
@@ -453,6 +465,14 @@ app.get('/files/:filename', async (req, res) => {
         ? new Date(meta.expiresAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' まで公開'
         : '無期限公開';
     const rawUrl = `/raw/${encodeURIComponent(filename)}`;
+    const isDownloadOnly = meta.displayMode === 'download';
+
+    const actionDescription = isDownloadOnly
+        ? 'このページはユーザーがアップロードしたファイルを配布（ダウンロード専用）します。'
+        : 'このページはユーザーがアップロードしたファイルを表示します。';
+    const buttonText = isDownloadOnly
+        ? '⬇️ 同意してダウンロードする'
+        : '同意してページを開く';
 
     res.send(`
         <!DOCTYPE html>
@@ -491,15 +511,16 @@ app.get('/files/:filename', async (req, res) => {
                 <div class="icon">⚠️</div>
                 <h1>閲覧前のご注意（免責事項）</h1>
                 <div class="notice">
-                    このページはユーザーがアップロードしたファイルを表示します。<br><br>
-                    <strong>このページを開いたことによって生じたトラブル・損害・不具合などについて、当サイト運営者は一切の責任を負いません。</strong><br><br>
-                    内容をご確認のうえ、自己責任にて閲覧してください。
+                    ${actionDescription}<br><br>
+                    <strong>このファイルを開いた・ダウンロードしたことによって生じたトラブル・損害・不具合などについて、当サイト運営者は一切の責任を負いません。</strong><br><br>
+                    内容をご確認のうえ、自己責任にてご利用ください。
                 </div>
                 <div class="meta-info">
                     ファイル名: ${escapeHtml(meta.originalName)}<br>
+                    公開形式: ${isDownloadOnly ? 'ダウンロード専用' : 'ブラウザ表示'}<br>
                     有効期限: ${expireText}
                 </div>
-                <a href="${rawUrl}" class="btn-primary">同意してページを開く</a>
+                <a href="${rawUrl}" class="btn-primary">${buttonText}</a>
                 <a href="/" class="btn-back">トップページへ戻る</a>
             </div>
         </body>
