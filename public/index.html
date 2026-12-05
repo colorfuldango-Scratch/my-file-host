@@ -9,195 +9,115 @@
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            margin: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 24px 16px;
-            color: #1e293b;
+            min-height: 100vh; margin: 0; display: flex; flex-direction: column; align-items: center; padding: 20px 16px; color: #1e293b;
         }
+        .nav {
+            width: 100%; max-width: 560px; display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;
+        }
+        .nav a {
+            background: rgba(255,255,255,0.2); color: #fff; text-decoration: none; padding: 8px 16px;
+            border-radius: 99px; font-size: 13px; font-weight: bold; backdrop-filter: blur(4px); transition: 0.2s;
+        }
+        .nav a.active, .nav a:hover { background: #ffffff; color: #4f46e5; }
         .container {
-            background: #ffffff;
-            width: 100%;
-            max-width: 540px;
-            border-radius: 20px;
-            padding: 36px 28px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
-            text-align: center;
+            background: #ffffff; width: 100%; max-width: 560px; border-radius: 20px;
+            padding: 36px 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
         }
-        h1 { margin: 0 0 8px; font-size: 26px; color: #0f172a; }
-        .subtitle { color: #64748b; font-size: 14px; margin-bottom: 24px; }
+        h1 { margin: 0 0 6px; font-size: 24px; color: #0f172a; text-align: center; }
+        .subtitle { color: #64748b; font-size: 13px; margin-bottom: 24px; text-align: center; }
         .drop-zone {
-            border: 2px dashed #cbd5e1;
-            border-radius: 14px;
-            padding: 32px 20px;
-            background: #f8fafc;
-            cursor: pointer;
-            transition: all 0.2s ease;
+            border: 2px dashed #cbd5e1; border-radius: 14px; padding: 28px 20px;
+            background: #f8fafc; cursor: pointer; text-align: center; transition: 0.2s;
         }
-        .drop-zone:hover, .drop-zone.dragover {
-            border-color: #6366f1;
-            background: #eef2ff;
-        }
-        .drop-icon { font-size: 38px; margin-bottom: 8px; }
-        .drop-text { font-size: 15px; font-weight: 600; color: #334155; margin-bottom: 4px; }
-        .drop-sub { font-size: 12px; color: #94a3b8; }
+        .drop-zone:hover, .drop-zone.dragover { border-color: #6366f1; background: #eef2ff; }
+        .drop-icon { font-size: 36px; margin-bottom: 6px; }
+        .drop-text { font-size: 15px; font-weight: 600; color: #334155; }
+        .drop-sub { font-size: 12px; color: #94a3b8; margin-top: 4px; }
         #fileInput { display: none; }
-        #fileInfo {
-            margin-top: 14px;
-            font-size: 14px;
-            color: #4f46e5;
-            font-weight: 600;
-            display: none;
+        #fileInfo { margin-top: 12px; font-size: 13px; color: #4f46e5; font-weight: bold; text-align: center; display: none; }
+        .form-group { margin-top: 18px; }
+        .form-label { display: block; font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 6px; }
+        .radio-group { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+        .radio-item { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+        .input-field {
+            width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px;
         }
+        .days-box { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+        .days-input { width: 100px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
         .upload-btn {
-            margin-top: 20px;
-            width: 100%;
-            padding: 14px;
-            border: none;
-            border-radius: 12px;
-            background: #4f46e5;
-            color: #ffffff;
-            font-size: 16px;
-            font-weight: bold;
-            cursor: pointer;
-            transition: background 0.2s;
+            margin-top: 24px; width: 100%; padding: 14px; border: none; border-radius: 12px;
+            background: #4f46e5; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer;
         }
         .upload-btn:hover { background: #4338ca; }
-        .upload-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+        .upload-btn:disabled { background: #94a3b8; }
         #result {
-            margin-top: 24px;
-            padding: 18px;
-            background: #f1f5f9;
-            border-radius: 12px;
-            display: none;
-            text-align: left;
+            margin-top: 24px; padding: 18px; background: #f1f5f9; border-radius: 12px; display: none;
         }
-        .result-label {
-            font-size: 12px;
-            font-weight: bold;
-            color: #475569;
-            margin-bottom: 6px;
-            margin-top: 12px;
-        }
-        .result-label:first-child { margin-top: 0; }
-        .url-box { display: flex; gap: 8px; }
-        .url-input {
-            flex: 1;
-            padding: 10px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            font-size: 13px;
-            background: #ffffff;
-            color: #0f172a;
-        }
-        .copy-btn {
-            padding: 10px 14px;
-            border: none;
-            border-radius: 8px;
-            background: #0f172a;
-            color: #ffffff;
-            font-size: 13px;
-            font-weight: bold;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        .copy-btn:hover { background: #334155; }
-        .code-warning {
-            font-size: 11px;
-            color: #dc2626;
-            margin-top: 6px;
-        }
-        .open-link {
-            display: inline-block;
-            margin-top: 12px;
-            font-size: 13px;
-            color: #4f46e5;
-            text-decoration: none;
-            font-weight: 600;
-        }
-        .open-link:hover { text-decoration: underline; }
-        .divider {
-            margin: 30px 0 24px;
-            border: 0;
-            border-top: 1px solid #e2e8f0;
-        }
-        .delete-section {
-            text-align: left;
-            background: #fff1f2;
-            border: 1px solid #fecdd3;
-            padding: 18px;
-            border-radius: 12px;
-        }
-        .delete-title {
-            font-size: 15px;
-            font-weight: bold;
-            color: #9f1239;
-            margin: 0 0 12px;
-        }
-        .delete-input {
-            width: 100%;
-            padding: 10px 12px;
-            border: 1px solid #fda4af;
-            border-radius: 8px;
-            font-size: 13px;
-            margin-bottom: 10px;
-            background: #ffffff;
-        }
-        .delete-btn {
-            width: 100%;
-            padding: 11px;
-            border: none;
-            border-radius: 8px;
-            background: #e11d48;
-            color: #ffffff;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-        }
-        .delete-btn:hover { background: #be123c; }
+        .res-label { font-size: 12px; font-weight: bold; color: #475569; margin: 12px 0 4px; }
+        .res-label:first-child { margin-top: 0; }
+        .copy-row { display: flex; gap: 8px; }
+        .copy-input { flex: 1; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff; }
+        .copy-btn { padding: 9px 14px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-size: 12px; font-weight: bold; cursor: pointer; }
+        .warn { font-size: 11px; color: #dc2626; margin-top: 6px; }
+        .open-link { display: inline-block; margin-top: 12px; font-size: 13px; color: #4f46e5; font-weight: bold; text-decoration: none; }
     </style>
 </head>
 <body>
+    <nav class="nav">
+        <a href="/" class="active">📤 アップロード</a>
+        <a href="/manage">✏️ 公開ファイルの編集</a>
+        <a href="/delete">🗑️ 削除・削除申請</a>
+    </nav>
+
     <div class="container">
         <h1>ファイルURL公開ツール</h1>
-        <p class="subtitle">HTML・画像・PDFなどを永続URLで公開・管理</p>
+        <p class="subtitle">HTML・画像・PDFなどを共有URLとして公開</p>
 
         <div class="drop-zone" id="dropZone">
             <div class="drop-icon">📁</div>
             <div class="drop-text">クリックしてファイルを選択</div>
-            <div class="drop-sub">またはここにドラッグ＆ドロップ（最大10MB）</div>
+            <div class="drop-sub">またはドラッグ＆ドロップ（最大10MB）</div>
             <input type="file" id="fileInput">
         </div>
-
         <div id="fileInfo"></div>
+
+        <div class="form-group">
+            <label class="form-label">公開日数（最大120日 ≒ 4ヶ月）</label>
+            <div class="radio-group">
+                <label class="radio-item">
+                    <input type="radio" name="expireType" value="days" checked onchange="toggleDays(true)"> 日数を指定する
+                </label>
+                <label class="radio-item">
+                    <input type="radio" name="expireType" value="unlimited" onchange="toggleDays(false)"> 無制限
+                </label>
+            </div>
+            <div class="days-box" id="daysBox">
+                <input type="number" id="expireDays" class="days-input" value="7" min="1" max="120">
+                <span style="font-size:13px; color:#475569;">日間公開する（1〜120日）</span>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">公開者専用パスワード（編集・期限変更用・4文字以上）</label>
+            <input type="password" id="ownerPassword" class="input-field" placeholder="後からファイルを差し替え・編集するときに使います">
+        </div>
+
         <button class="upload-btn" id="uploadBtn" onclick="uploadFile()">アップロードしてURL発行</button>
 
         <div id="result">
-            <div class="result-label">発行された共有URL:</div>
-            <div class="url-box">
-                <input type="text" id="urlInput" class="url-input" readonly>
+            <div class="res-label">発行された共有URL:</div>
+            <div class="copy-row">
+                <input type="text" id="urlInput" class="copy-input" readonly>
                 <button class="copy-btn" onclick="copyText('urlInput', this)">コピー</button>
             </div>
 
-            <div class="result-label">削除コード（再発行不可）:</div>
-            <div class="url-box">
-                <input type="text" id="codeInput" class="url-input" readonly style="font-weight:bold; color:#dc2626;">
+            <div class="res-label">削除コード（削除ページで使用）:</div>
+            <div class="copy-row">
+                <input type="text" id="codeInput" class="copy-input" readonly style="font-weight:bold; color:#dc2626;">
                 <button class="copy-btn" onclick="copyText('codeInput', this)">コピー</button>
             </div>
-            <div class="code-warning">※ ファイルを削除するときに必要です。必ず控えておいてください。</div>
-
-            <a id="openLink" class="open-link" href="" target="_blank">新しいタブで開く ↗</a>
-        </div>
-
-        <hr class="divider">
-
-        <div class="delete-section">
-            <div class="delete-title">🗑️ アップロード済みファイルの削除</div>
-            <input type="text" id="delUrl" class="delete-input" placeholder="削除したいファイルの共有URLを貼り付け">
-            <input type="text" id="delCode" class="delete-input" placeholder="削除コードを入力（例: a1b2c3d4）">
-            <button class="delete-btn" id="deleteBtn" onclick="deleteFile()">ファイルを完全に削除する</button>
+            <div class="warn">※ 削除コードと公開者専用パスワードは必ず控えておいてください。</div>
+            <a id="openLink" class="open-link" href="" target="_blank">公開ページを開く ↗</a>
         </div>
     </div>
 
@@ -205,18 +125,13 @@
         const dropZone = document.getElementById('dropZone');
         const fileInput = document.getElementById('fileInput');
         const fileInfo = document.getElementById('fileInfo');
-        const uploadBtn = document.getElementById('uploadBtn');
 
         dropZone.addEventListener('click', () => fileInput.click());
         dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
         dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
         dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('dragover');
-            if (e.dataTransfer.files.length) {
-                fileInput.files = e.dataTransfer.files;
-                updateFileInfo();
-            }
+            e.preventDefault(); dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; updateFileInfo(); }
         });
         fileInput.addEventListener('change', updateFileInfo);
 
@@ -228,75 +143,52 @@
             }
         }
 
+        function toggleDays(show) {
+            document.getElementById('daysBox').style.display = show ? 'flex' : 'none';
+        }
+
         async function uploadFile() {
             if (!fileInput.files[0]) return alert('ファイルを選択してください');
-            uploadBtn.disabled = true;
-            uploadBtn.textContent = 'アップロード中...';
+            const ownerPassword = document.getElementById('ownerPassword').value.trim();
+            if (ownerPassword.length < 4) return alert('公開者専用パスワードを4文字以上で入力してください');
+
+            const expireType = document.querySelector('input[name="expireType"]:checked').value;
+            const expireDays = document.getElementById('expireDays').value;
+
+            const btn = document.getElementById('uploadBtn');
+            btn.disabled = true; btn.textContent = 'アップロード中...';
 
             const formData = new FormData();
             formData.append('file', fileInput.files[0]);
+            formData.append('expireType', expireType);
+            formData.append('expireDays', expireDays);
+            formData.append('ownerPassword', ownerPassword);
 
             try {
                 const res = await fetch('/upload', { method: 'POST', body: formData });
                 const data = await res.json();
-
-                if (data.url) {
+                if (res.ok && data.url) {
                     document.getElementById('urlInput').value = data.url;
                     document.getElementById('codeInput').value = data.deleteCode;
                     document.getElementById('openLink').href = data.url;
                     document.getElementById('result').style.display = 'block';
                 } else {
-                    alert(data.error || 'エラーが発生しました');
+                    alert(data.error || 'アップロードに失敗しました');
                 }
-            } catch (err) {
+            } catch (e) {
                 alert('通信エラーが発生しました');
             } finally {
-                uploadBtn.disabled = false;
-                uploadBtn.textContent = 'アップロードしてURL発行';
+                btn.disabled = false; btn.textContent = 'アップロードしてURL発行';
             }
         }
 
-        function copyText(inputId, btn) {
-            const input = document.getElementById(inputId);
-            input.select();
-            navigator.clipboard.writeText(input.value);
+        function copyText(id, btn) {
+            const el = document.getElementById(id);
+            el.select();
+            navigator.clipboard.writeText(el.value);
             const orig = btn.textContent;
             btn.textContent = '完了!';
             setTimeout(() => btn.textContent = orig, 1500);
-        }
-
-        async function deleteFile() {
-            const url = document.getElementById('delUrl').value.trim();
-            const deleteCode = document.getElementById('delCode').value.trim();
-            if (!url || !deleteCode) return alert('URLと削除コードの両方を入力してください');
-
-            if (!confirm('本当にこのファイルを削除しますか？この操作は取り消せません。')) return;
-
-            const btn = document.getElementById('deleteBtn');
-            btn.disabled = true;
-            btn.textContent = '削除中...';
-
-            try {
-                const res = await fetch('/delete', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url, deleteCode })
-                });
-                const data = await res.json();
-
-                if (res.ok) {
-                    alert(data.message);
-                    document.getElementById('delUrl').value = '';
-                    document.getElementById('delCode').value = '';
-                } else {
-                    alert(data.error || '削除に失敗しました');
-                }
-            } catch (err) {
-                alert('通信エラーが発生しました');
-            } finally {
-                btn.disabled = false;
-                btn.textContent = 'ファイルを完全に削除する';
-            }
         }
     </script>
 </body>
