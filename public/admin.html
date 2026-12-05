@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理者ページ - 削除申請一覧</title>
+    <style>
+        body { font-family: sans-serif; background: #f1f5f9; margin: 0; padding: 30px 16px; color: #0f172a; }
+        .container { max-width: 680px; margin: 0 auto; background: #fff; padding: 28px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); }
+        h1 { margin: 0 0 20px; font-size: 20px; }
+        .login-row { display: flex; gap: 8px; margin-bottom: 20px; }
+        input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+        button { padding: 10px 16px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: #fff; background: #0f172a; }
+        .req-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 12px; background: #f8fafc; }
+        .req-url { font-size: 13px; font-weight: bold; color: #4f46e5; word-break: break-all; }
+        .req-reason { font-size: 14px; margin: 8px 0; white-space: pre-wrap; }
+        .req-date { font-size: 11px; color: #64748b; margin-bottom: 10px; }
+        .actions { display: flex; gap: 8px; }
+        .btn-del { background: #e11d48; }
+        .btn-rej { background: #64748b; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛡️ 管理者専用：削除申請リスト</h1>
+        <div class="login-row">
+            <input type="password" id="adminPass" placeholder="管理者パスワード（ADMIN_PASSWORD）を入力">
+            <button onclick="loadRequests()">申請一覧を表示</button>
+        </div>
+        <div id="list"></div>
+    </div>
+
+    <script>
+        async function loadRequests() {
+            const adminPassword = document.getElementById('adminPass').value;
+            const res = await fetch('/api/admin/requests', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminPassword })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error);
+
+            const list = document.getElementById('list');
+            if (!data.requests.length) {
+                list.innerHTML = '<p style="color:#64748b;">現在届いている削除申請はありません。</p>';
+                return;
+            }
+            list.innerHTML = data.requests.map(r => `
+                <div class="req-card">
+                    <div class="req-url"><a href="${r.url}" target="_blank">${r.url}</a></div>
+                    <div class="req-reason">理由: ${r.reason}</div>
+                    <div class="req-date">申請日時: ${r.requestedAt}</div>
+                    <div class="actions">
+                        <button class="btn-del" onclick="handleReq('${r.id}', 'approve')">承認してファイルを削除</button>
+                        <button class="btn-rej" onclick="handleReq('${r.id}', 'reject')">申請を却下</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function handleReq(requestId, action) {
+            const adminPassword = document.getElementById('adminPass').value;
+            const res = await fetch('/api/admin/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminPassword, requestId, action })
+            });
+            const data = await res.json();
+            alert(data.message || data.error);
+            if (res.ok) loadRequests();
+        }
+    </script>
+</body>
+</html>
