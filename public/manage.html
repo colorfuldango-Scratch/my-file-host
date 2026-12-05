@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>公開ファイルの編集（公開者専用）</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh; margin: 0; display: flex; flex-direction: column; align-items: center; padding: 20px 16px; color: #1e293b;
+        }
+        .nav {
+            width: 100%; max-width: 560px; display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;
+        }
+        .nav a {
+            background: rgba(255,255,255,0.2); color: #fff; text-decoration: none; padding: 8px 16px;
+            border-radius: 99px; font-size: 13px; font-weight: bold;
+        }
+        .nav a.active, .nav a:hover { background: #ffffff; color: #4f46e5; }
+        .container {
+            background: #ffffff; width: 100%; max-width: 560px; border-radius: 20px;
+            padding: 32px 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+        h1 { margin: 0 0 8px; font-size: 22px; text-align: center; }
+        .subtitle { text-align: center; font-size: 13px; color: #64748b; margin-bottom: 24px; }
+        .label { display: block; font-size: 13px; font-weight: bold; margin: 14px 0 6px; color: #334155; }
+        input[type="text"], input[type="password"], input[type="number"] {
+            width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px;
+        }
+        .btn {
+            margin-top: 18px; width: 100%; padding: 13px; border: none; border-radius: 10px;
+            background: #4f46e5; color: #fff; font-size: 15px; font-weight: bold; cursor: pointer;
+        }
+        .btn:hover { background: #4338ca; }
+        #editPanel { display: none; margin-top: 24px; padding-top: 20px; border-top: 1px solid #e2e8f0; }
+        .info-card { background: #f1f5f9; padding: 12px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
+        .radio-group { display: flex; gap: 14px; margin-bottom: 8px; flex-wrap: wrap; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <nav class="nav">
+        <a href="/">📤 アップロード</a>
+        <a href="/manage" class="active">✏️ 公開ファイルの編集</a>
+        <a href="/delete">🗑️ 削除・削除申請</a>
+    </nav>
+
+    <div class="container">
+        <h1>公開ファイルの編集</h1>
+        <p class="subtitle">同じURLのままファイル中身を差し替えたり、公開日数を変更できます</p>
+
+        <label class="label">編集したいファイルの公開URL</label>
+        <input type="text" id="targetUrl" placeholder="https://.../files/xxxx.html">
+
+        <label class="label">公開者専用パスワード</label>
+        <input type="password" id="ownerPass" placeholder="アップロード時に設定したパスワード">
+
+        <button class="btn" onclick="verifyOwner()">認証して編集画面を開く</button>
+
+        <div id="editPanel">
+            <div class="info-card" id="currentInfo"></div>
+
+            <label class="label">新しいファイルに差し替える（変更しない場合は空欄）</label>
+            <input type="file" id="newFile">
+
+            <label class="label">公開日数の変更（今日から再計算）</label>
+            <div class="radio-group">
+                <label><input type="radio" name="newExpireType" value="keep" checked> 変更しない</label>
+                <label><input type="radio" name="newExpireType" value="days"> 日数を再設定</label>
+                <label><input type="radio" name="newExpireType" value="unlimited"> 無制限にする</label>
+            </div>
+            <input type="number" id="newDays" value="30" min="1" max="120" placeholder="1〜120日">
+
+            <button class="btn" style="background:#059669;" onclick="saveChanges()">変更を保存する</button>
+        </div>
+    </div>
+
+    <script>
+        async function verifyOwner() {
+            const url = document.getElementById('targetUrl').value.trim();
+            const ownerPassword = document.getElementById('ownerPass').value.trim();
+            if (!url || !ownerPassword) return alert('URLとパスワードを入力してください');
+
+            const res = await fetch('/api/manage/info', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, ownerPassword })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error);
+
+            const expStr = data.expiresAt
+                ? new Date(data.expiresAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })
+                : '無制限';
+            document.getElementById('currentInfo').innerHTML =
+                `<strong>現在のファイル:</strong> ${data.originalName}<br><strong>現在の有効期限:</strong> ${expStr}`;
+            document.getElementById('editPanel').style.display = 'block';
+        }
+
+        async function saveChanges() {
+            const url = document.getElementById('targetUrl').value.trim();
+            const ownerPassword = document.getElementById('ownerPass').value.trim();
+            const expireType = document.querySelector('input[name="newExpireType"]:checked').value;
+            const expireDays = document.getElementById('newDays').value;
+            const newFile = document.getElementById('newFile').files[0];
+
+            const formData = new FormData();
+            formData.append('url', url);
+            formData.append('ownerPassword', ownerPassword);
+            formData.append('expireType', expireType);
+            formData.append('expireDays', expireDays);
+            if (newFile) formData.append('file', newFile);
+
+            const res = await fetch('/api/manage/update', { method: 'POST', body: formData });
+            const data = await res.json();
+            alert(data.message || data.error);
+            if (res.ok) verifyOwner();
+        }
+    </script>
+</body>
+</html>
