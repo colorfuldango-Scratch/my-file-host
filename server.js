@@ -12,6 +12,7 @@ app.use(express.static('public'));
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_KEY;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin1234';
 const supabase = createClient(supabaseUrl, supabaseKey);
 const BUCKET_NAME = 'uploads';
 
@@ -20,22 +21,93 @@ const upload = multer({
     limits: { fileSize: 10 * 1024 * 1024 }
 });
 
-function hashCode(code) {
-    return crypto.createHash('sha256').update(code).digest('hex').slice(0, 12);
+function hashText(text) {
+    return crypto.createHash('sha256').update(String(text)).digest('hex');
 }
 
+// メタデータ（有効期限・削除コード・公開者パスワード等）の保存と取得
+async function saveMeta(filename, meta) {
+    const metaBuffer = Buffer.from(JSON.stringify(meta), 'utf-8');
+    await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(`meta/${filename}.json`, metaBuffer, {
+            contentType: 'application/json',
+            upsert: true
+        });
+}
+
+async function getMeta(filename) {
+    const { data, error } = await supabase.storage
+        .from(BUCKET_NAME)
+        .download(`meta/${filename}.json`);
+    if (error || !data) return null;
+    const text = await data.text();
+    return JSON.parse(text);
+}
+
+async function deleteFileAndMeta(filename) {
+    await supabase.storage.from(BUCKET_NAME).remove([filename, `meta/${filename}.json`]);
+}
+
+// 削除申請リストの取得・保存
+async function getRequests() {
+    const { data, error } = await supabase.storage
+        .from(BUCKET_NAME)
+        .download('system/delete_requests.json');
+    if (error || !data) return [];
+    const text = await data.text();
+    return JSON.parse(text);
+}
+
+async function saveRequests(requests) {
+    const buf = Buffer.from(JSON.stringify(requests, null, 2), 'utf-8');
+    await supabase.storage
+        .from(BUCKET_NAME)
+        .upload('system/delete_requests.json', buf, {
+            contentType: 'application/json',
+            upsert: true
+        });
+}
+
+// HTMLページ用ルーティング
+app.get('/delete', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'delete.html'));
+});
+
+app.get('/manage', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'manage.html'));
+});
+
+app.get('/admin', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+// 1. ファイルアップロードAPI
 app.post('/upload', upload.single('file'), async (req, res) => {
     try {
         if (!req.file) {
             return res.status(400).json({ error: 'ファイルが選択されていません' });
         }
 
-        const deleteCode = crypto.randomBytes(4).toString('hex');
-        const codeHash = hashCode(deleteCode);
+        const { expireType, expireDays, ownerPassword } = req.body;
+        if (!ownerPassword || ownerPassword.trim().length < 4) {
+            return res.status(400).json({ error: '公開者専用パスワードは4文字以上で設定してください' });
+        }
 
+        // 有効期限の計算（最大120日≒4ヶ月、または無制限）
+        let expiresAt = null;
+        if (expireType === 'days') {
+            const days = parseInt(expireDays, 10);
+            if (isNaN(days) || days < 1 || days > 120) {
+                return res.status(400).json({ error: '公開日数は1〜120日の間で指定してください' });
+            }
+            expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
+        }
+
+        const deleteCode = crypto.randomBytes(4).toString('hex');
         const uniqueId = Date.now() + '-' + Math.round(Math.random() * 1E6);
         const ext = path.extname(req.file.originalname);
-        const storedFilename = `${uniqueId}_${codeHash}${ext}`;
+        const storedFilename = `${uniqueId}${ext}`;
 
         const { error } = await supabase.storage
             .from(BUCKET_NAME)
@@ -46,15 +118,31 @@ app.post('/upload', upload.single('file'), async (req, res) => {
 
         if (error) throw error;
 
-        const fileUrl = `${req.protocol}://${req.get('host')}/files/${storedFilename}`;
-        res.json({ url: fileUrl, deleteCode: deleteCode });
+        const meta = {
+            filename: storedFilename,
+            originalName: req.file.originalname,
+            mimeType: req.file.mimetype,
+            deleteCodeHash: hashText(deleteCode),
+            ownerPasswordHash: hashText(ownerPassword.trim()),
+            expiresAt: expiresAt,
+            createdAt: Date.now()
+        };
+        await saveMeta(storedFilename, meta);
+
+        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        res.json({
+            url: `${baseUrl}/files/${storedFilename}`,
+            deleteCode: deleteCode,
+            expiresAt: expiresAt
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'アップロードに失敗しました' });
     }
 });
 
-app.post('/delete', async (req, res) => {
+// 2. 削除コードを使った即時削除API
+app.post('/api/delete', async (req, res) => {
     try {
         const { url, deleteCode } = req.body;
         if (!url || !deleteCode) {
@@ -63,74 +151,206 @@ app.post('/delete', async (req, res) => {
 
         const parsedUrl = new URL(url.trim());
         const filename = path.basename(parsedUrl.pathname);
+        const meta = await getMeta(filename);
 
-        const match = filename.match(/^\d+-\d+_([a-f0-9]{12})/);
-        if (!match) {
-            return res.status(400).json({ error: '無効なURL形式です' });
+        if (!meta) {
+            return res.status(404).json({ error: '指定されたファイルが見つかりません' });
         }
 
-        const expectedHash = match[1];
-        if (hashCode(deleteCode.trim()) !== expectedHash) {
+        if (hashText(deleteCode.trim()) !== meta.deleteCodeHash) {
             return res.status(403).json({ error: '削除コードが間違っています' });
         }
 
-        const { error } = await supabase.storage
-            .from(BUCKET_NAME)
-            .remove([filename]);
-
-        if (error) throw error;
-
+        await deleteFileAndMeta(filename);
         res.json({ message: 'ファイルを完全に削除しました' });
     } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: '削除処理に失敗しました（URLが正しいか確認してください）' });
+        res.status(400).json({ error: 'URLの形式が正しくないか、削除に失敗しました' });
     }
 });
 
+// 3. 削除申請API（削除コードを忘れた人用）
+app.post('/api/delete-request', async (req, res) => {
+    try {
+        const { url, reason } = req.body;
+        if (!url || !reason) {
+            return res.status(400).json({ error: '対象URLと申請理由を入力してください' });
+        }
+
+        const parsedUrl = new URL(url.trim());
+        const filename = path.basename(parsedUrl.pathname);
+        const meta = await getMeta(filename);
+
+        if (!meta) {
+            return res.status(404).json({ error: 'そのURLのファイルは存在しないか、すでに削除されています' });
+        }
+
+        const requests = await getRequests();
+        requests.push({
+            id: crypto.randomBytes(6).toString('hex'),
+            filename: filename,
+            url: url.trim(),
+            reason: reason.trim(),
+            requestedAt: new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })
+        });
+        await saveRequests(requests);
+
+        res.json({ message: '削除申請を受け付けました。管理者が確認のうえ対応します。' });
+    } catch (err) {
+        res.status(400).json({ error: 'URLの形式が正しくありません' });
+    }
+});
+
+// 4. 公開者専用：ログイン認証＆情報取得API
+app.post('/api/manage/info', async (req, res) => {
+    try {
+        const { url, ownerPassword } = req.body;
+        const parsedUrl = new URL(url.trim());
+        const filename = path.basename(parsedUrl.pathname);
+        const meta = await getMeta(filename);
+
+        if (!meta) {
+            return res.status(404).json({ error: 'ファイルが見つかりません' });
+        }
+        if (hashText(ownerPassword.trim()) !== meta.ownerPasswordHash) {
+            return res.status(403).json({ error: '公開者専用パスワードが違います' });
+        }
+
+        res.json({
+            filename: meta.filename,
+            originalName: meta.originalName,
+            expiresAt: meta.expiresAt
+        });
+    } catch (err) {
+        res.status(400).json({ error: 'URLまたはパスワードを確認してください' });
+    }
+});
+
+// 5. 公開者専用：ファイル差し替え・期限編集API
+app.post('/api/manage/update', upload.single('file'), async (req, res) => {
+    try {
+        const { url, ownerPassword, expireType, expireDays } = req.body;
+        const parsedUrl = new URL(url.trim());
+        const filename = path.basename(parsedUrl.pathname);
+        const meta = await getMeta(filename);
+
+        if (!meta) return res.status(404).json({ error: 'ファイルが見つかりません' });
+        if (hashText(ownerPassword.trim()) !== meta.ownerPasswordHash) {
+            return res.status(403).json({ error: 'パスワードが違います' });
+        }
+
+        // 有効期限の更新
+        if (expireType === 'days') {
+            const days = parseInt(expireDays, 10);
+            if (isNaN(days) || days < 1 || days > 120) {
+                return res.status(400).json({ error: '公開日数は1〜120日の間で指定してください' });
+            }
+            meta.expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
+        } else if (expireType === 'unlimited') {
+            meta.expiresAt = null;
+        }
+
+        // 新しいファイルが選択されていれば中身を上書き（URLはそのまま維持）
+        if (req.file) {
+            const { error } = await supabase.storage
+                .from(BUCKET_NAME)
+                .upload(filename, req.file.buffer, {
+                    contentType: req.file.mimetype,
+                    upsert: true
+                });
+            if (error) throw error;
+            meta.originalName = req.file.originalname;
+            meta.mimeType = req.file.mimetype;
+        }
+
+        await saveMeta(filename, meta);
+        res.json({ message: '公開設定・ファイルを更新しました（URLは変わりません）' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: '更新に失敗しました' });
+    }
+});
+
+// 6. 管理者用API（削除申請の一覧取得・承認削除・却下）
+app.post('/api/admin/requests', async (req, res) => {
+    if (req.body.adminPassword !== ADMIN_PASSWORD) {
+        return res.status(403).json({ error: '管理者パスワードが違います' });
+    }
+    const requests = await getRequests();
+    res.json({ requests });
+});
+
+app.post('/api/admin/action', async (req, res) => {
+    const { adminPassword, requestId, action } = req.body;
+    if (adminPassword !== ADMIN_PASSWORD) {
+        return res.status(403).json({ error: '管理者パスワードが違います' });
+    }
+
+    let requests = await getRequests();
+    const target = requests.find(r => r.id === requestId);
+    if (!target) return res.status(404).json({ error: '申請が見つかりません' });
+
+    if (action === 'approve') {
+        await deleteFileAndMeta(target.filename);
+    }
+
+    requests = requests.filter(r => r.id !== requestId);
+    await saveRequests(requests);
+    res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
+});
+
+// 7. 実データ配信（有効期限チェック付き）
 app.get('/raw/:filename', async (req, res) => {
     try {
         const filename = path.basename(req.params.filename);
+        const meta = await getMeta(filename);
+
+        if (!meta) return res.status(404).send('ファイルが見つかりません');
+        if (meta.expiresAt && Date.now() > meta.expiresAt) {
+            await deleteFileAndMeta(filename);
+            return res.status(410).send('このファイルは公開期限が終了したため削除されました');
+        }
+
         const { data, error } = await supabase.storage
             .from(BUCKET_NAME)
             .download(filename);
 
-        if (error || !data) {
-            return res.status(404).send('ファイルが見つかりません');
-        }
+        if (error || !data) return res.status(404).send('ファイルが見つかりません');
 
         const arrayBuffer = await data.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-
-        res.setHeader('Content-Type', data.type || 'application/octet-stream');
-        res.send(buffer);
+        res.setHeader('Content-Type', meta.mimeType || data.type || 'application/octet-stream');
+        res.send(Buffer.from(arrayBuffer));
     } catch (err) {
         res.status(500).send('読み込みエラー');
     }
 });
 
+// 8. 共有URLアクセス時の免責画面（有効期限チェック付き）
 app.get('/files/:filename', async (req, res) => {
     const filename = path.basename(req.params.filename);
+    const meta = await getMeta(filename);
 
-    const { data, error } = await supabase.storage
-        .from(BUCKET_NAME)
-        .list('', { search: filename });
-
-    const exists = data && data.some(item => item.name === filename);
-
-    if (error || !exists) {
+    if (!meta) {
         return res.status(404).send(`
-            <!DOCTYPE html>
-            <html lang="ja">
-            <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>404 Not Found</title></head>
+            <!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>404</title></head>
             <body style="font-family:sans-serif;text-align:center;padding:60px;background:#f8fafc;color:#334155;">
-                <h2>ファイルが見つかりません</h2>
-                <p>すでに削除されたか、URLが間違っています。</p>
-                <a href="/" style="color:#4f46e5;">トップページへ戻る</a>
-            </body>
-            </html>
+                <h2>ファイルが見つかりません</h2><p>すでに削除されたか、URLが間違っています。</p><a href="/" style="color:#4f46e5;">トップページへ戻る</a>
+            </body></html>
         `);
     }
 
+    if (meta.expiresAt && Date.now() > meta.expiresAt) {
+        await deleteFileAndMeta(filename);
+        return res.status(410).send(`
+            <!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>期限切れ</title></head>
+            <body style="font-family:sans-serif;text-align:center;padding:60px;background:#f8fafc;color:#334155;">
+                <h2>公開期限が終了しました</h2><p>設定された公開日数を過ぎたため、このファイルは自動削除されました。</p><a href="/" style="color:#4f46e5;">トップページへ戻る</a>
+            </body></html>
+        `);
+    }
+
+    const expireText = meta.expiresAt
+        ? new Date(meta.expiresAt).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }) + ' まで公開'
+        : '無期限公開';
     const rawUrl = `/raw/${encodeURIComponent(filename)}`;
 
     res.send(`
@@ -139,69 +359,30 @@ app.get('/files/:filename', async (req, res) => {
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>外部ファイル閲覧前の確認</title>
+            <title>閲覧前のご注意（免責事項）</title>
             <style>
                 body {
                     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                     background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
-                    min-height: 100vh;
-                    margin: 0;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    padding: 20px;
-                    box-sizing: border-box;
+                    min-height: 100vh; margin: 0; display: flex; align-items: center; justify-content: center; padding: 20px;
                 }
                 .card {
-                    background: #ffffff;
-                    max-width: 480px;
-                    width: 100%;
-                    padding: 36px 32px;
-                    border-radius: 16px;
-                    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
-                    text-align: center;
+                    background: #fff; max-width: 480px; width: 100%; padding: 36px 32px;
+                    border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.08); text-align: center;
                 }
                 .icon { font-size: 48px; margin-bottom: 12px; }
                 h1 { font-size: 20px; color: #0f172a; margin: 0 0 16px; }
                 .notice {
-                    background: #fffbeb;
-                    border: 1px solid #fde68a;
-                    color: #92400e;
-                    padding: 16px;
-                    border-radius: 10px;
-                    font-size: 14px;
-                    line-height: 1.6;
-                    text-align: left;
-                    margin-bottom: 24px;
+                    background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+                    padding: 16px; border-radius: 10px; font-size: 14px; line-height: 1.6; text-align: left; margin-bottom: 20px;
                 }
-                .filename {
-                    font-size: 13px;
-                    color: #64748b;
-                    margin-bottom: 20px;
-                    word-break: break-all;
-                }
+                .meta-info { font-size: 12px; color: #64748b; margin-bottom: 20px; line-height: 1.6; word-break: break-all; }
                 .btn-primary {
-                    display: block;
-                    width: 100%;
-                    padding: 14px;
-                    background: #4f46e5;
-                    color: #ffffff;
-                    text-decoration: none;
-                    font-weight: bold;
-                    border-radius: 10px;
-                    font-size: 15px;
-                    transition: background 0.2s;
-                    box-sizing: border-box;
+                    display: block; width: 100%; padding: 14px; background: #4f46e5; color: #fff;
+                    text-decoration: none; font-weight: bold; border-radius: 10px; font-size: 15px; box-sizing: border-box;
                 }
                 .btn-primary:hover { background: #4338ca; }
-                .btn-back {
-                    display: inline-block;
-                    margin-top: 16px;
-                    color: #64748b;
-                    font-size: 13px;
-                    text-decoration: none;
-                }
-                .btn-back:hover { text-decoration: underline; }
+                .btn-back { display: inline-block; margin-top: 16px; color: #64748b; font-size: 13px; text-decoration: none; }
             </style>
         </head>
         <body>
@@ -213,7 +394,10 @@ app.get('/files/:filename', async (req, res) => {
                     <strong>このページを開いたことによって生じたトラブル・損害・不具合などについて、当サイト運営者は一切の責任を負いません。</strong><br><br>
                     内容をご確認のうえ、自己責任にて閲覧してください。
                 </div>
-                <div class="filename">対象ファイル: ${filename}</div>
+                <div class="meta-info">
+                    ファイル名: ${meta.originalName}<br>
+                    有効期限: ${expireText}
+                </div>
                 <a href="${rawUrl}" class="btn-primary">同意してページを開く</a>
                 <a href="/" class="btn-back">トップページへ戻る</a>
             </div>
