@@ -29,6 +29,25 @@ function hashText(text) {
     return crypto.createHash('sha256').update(String(text)).digest('hex');
 }
 
+// 日本語ファイル名の文字化け（Latin-1 → UTF-8）を復元
+function decodeOriginalName(rawName) {
+    try {
+        return Buffer.from(rawName, 'latin1').toString('utf8');
+    } catch (e) {
+        return rawName;
+    }
+}
+
+// HTMLインジェクション防止用の簡易エスケープ
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 // バケット全体の現在の使用容量（バイト）を計算
 async function getBucketUsageBytes() {
     let totalBytes = 0;
@@ -126,7 +145,7 @@ app.get('/api/status', async (req, res) => {
     }
 });
 
-// 1. ファイルアップロードAPI（容量上限チェック＆パスワード自動発行）
+// 1. ファイルアップロードAPI
 app.post('/upload', upload.single('file'), async (req, res) => {
     try {
         if (!req.file) {
@@ -162,8 +181,9 @@ app.post('/upload', upload.single('file'), async (req, res) => {
         const deleteCode = crypto.randomBytes(4).toString('hex');
         const ownerPassword = crypto.randomBytes(6).toString('hex');
 
+        const originalName = decodeOriginalName(req.file.originalname);
         const uniqueId = Date.now() + '-' + Math.round(Math.random() * 1E6);
-        const ext = path.extname(req.file.originalname);
+        const ext = path.extname(originalName).toLowerCase();
         const storedFilename = `${uniqueId}${ext}`;
 
         const { error } = await supabase.storage
@@ -185,7 +205,7 @@ app.post('/upload', upload.single('file'), async (req, res) => {
 
         const meta = {
             filename: storedFilename,
-            originalName: req.file.originalname,
+            originalName: originalName,
             mimeType: req.file.mimetype,
             deleteCodeHash: hashText(deleteCode),
             ownerPasswordHash: hashText(ownerPassword),
@@ -322,7 +342,7 @@ app.post('/api/manage/update', upload.single('file'), async (req, res) => {
                     upsert: true
                 });
             if (error) throw error;
-            meta.originalName = req.file.originalname;
+            meta.originalName = decodeOriginalName(req.file.originalname);
             meta.mimeType = req.file.mimetype;
         }
 
@@ -362,7 +382,7 @@ app.post('/api/admin/action', async (req, res) => {
     res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
 });
 
-// 7. 実データ配信
+// 7. 実データ配信（HTML等の文字コード・MIMEタイプ補正付き）
 app.get('/raw/:filename', async (req, res) => {
     try {
         const filename = path.basename(req.params.filename);
@@ -381,7 +401,24 @@ app.get('/raw/:filename', async (req, res) => {
         if (error || !data) return res.status(404).send('ファイルが見つかりません');
 
         const arrayBuffer = await data.arrayBuffer();
-        res.setHeader('Content-Type', meta.mimeType || data.type || 'application/octet-stream');
+        const ext = path.extname(filename).toLowerCase();
+        let contentType = meta.mimeType || data.type || 'application/octet-stream';
+
+        // HTMLやテキスト系はUTF-8を明示してブラウザ内で正常にスクリプト・日本語が動くようにする
+        if (ext === '.html' || ext === '.htm' || contentType.includes('text/html')) {
+            contentType = 'text/html; charset=utf-8';
+        } else if (ext === '.css') {
+            contentType = 'text/css; charset=utf-8';
+        } else if (ext === '.js') {
+            contentType = 'application/javascript; charset=utf-8';
+        } else if (ext === '.svg') {
+            contentType = 'image/svg+xml; charset=utf-8';
+        } else if (contentType.startsWith('text/') && !contentType.includes('charset')) {
+            contentType = `${contentType}; charset=utf-8`;
+        }
+
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', 'inline');
         res.send(Buffer.from(arrayBuffer));
     } catch (err) {
         res.status(500).send('読み込みエラー');
@@ -459,7 +496,7 @@ app.get('/files/:filename', async (req, res) => {
                     内容をご確認のうえ、自己責任にて閲覧してください。
                 </div>
                 <div class="meta-info">
-                    ファイル名: ${meta.originalName}<br>
+                    ファイル名: ${escapeHtml(meta.originalName)}<br>
                     有効期限: ${expireText}
                 </div>
                 <a href="${rawUrl}" class="btn-primary">同意してページを開く</a>
