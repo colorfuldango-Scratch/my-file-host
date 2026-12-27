@@ -3,72 +3,386 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>管理者ページ - 削除申請一覧</title>
+    <title>管理者ページ - FileShare</title>
     <style>
-        body { font-family: sans-serif; background: #f1f5f9; margin: 0; padding: 30px 16px; color: #0f172a; }
-        .container { max-width: 680px; margin: 0 auto; background: #fff; padding: 28px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.06); }
-        h1 { margin: 0 0 20px; font-size: 20px; }
-        .login-row { display: flex; gap: 8px; margin-bottom: 20px; }
-        input { flex: 1; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
-        button { padding: 10px 16px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; color: #fff; background: #0f172a; }
-        .req-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 12px; background: #f8fafc; }
-        .req-url { font-size: 13px; font-weight: bold; color: #4f46e5; word-break: break-all; }
-        .req-reason { font-size: 14px; margin: 8px 0; white-space: pre-wrap; }
-        .req-date { font-size: 11px; color: #64748b; margin-bottom: 10px; }
-        .actions { display: flex; gap: 8px; }
-        .btn-del { background: #e11d48; }
-        .btn-rej { background: #64748b; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f1f5f9; margin: 0; padding: 24px 16px; color: #1e293b;
+        }
+        .container { max-width: 960px; margin: 0 auto; }
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+        }
+        h1 { margin: 0; font-size: 22px; color: #0f172a; }
+        .back-link { color: #4f46e5; text-decoration: none; font-size: 13px; font-weight: bold; }
+        .card {
+            background: #fff; border-radius: 16px; padding: 24px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06); margin-bottom: 20px;
+        }
+        .login-box { max-width: 380px; margin: 60px auto; text-align: center; }
+        input[type="password"], input[type="text"] {
+            width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1;
+            border-radius: 8px; font-size: 14px; margin-bottom: 12px;
+        }
+        .btn {
+            padding: 9px 14px; border: none; border-radius: 8px; font-size: 13px;
+            font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block;
+        }
+        .btn-primary { background: #4f46e5; color: #fff; }
+        .btn-primary:hover { background: #4338ca; }
+        .btn-secondary { background: #e2e8f0; color: #0f172a; }
+        .btn-secondary:hover { background: #cbd5e1; }
+        .btn-danger { background: #dc2626; color: #fff; }
+        .btn-danger:hover { background: #b91c1c; }
+        .btn-warn { background: #f59e0b; color: #fff; }
+        .btn-warn:hover { background: #d97706; }
+        .btn-sm { padding: 6px 10px; font-size: 12px; }
+        .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        .tab-btn {
+            padding: 10px 18px; border: none; border-radius: 99px; font-size: 13px;
+            font-weight: bold; cursor: pointer; background: #e2e8f0; color: #334155;
+        }
+        .tab-btn.active { background: #4f46e5; color: #fff; }
+        .summary-row {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 14px; font-size: 13px; color: #475569; flex-wrap: wrap; gap: 8px;
+        }
+        .file-item {
+            border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;
+            margin-bottom: 12px; background: #f8fafc;
+        }
+        .file-header {
+            display: flex; justify-content: space-between; align-items: flex-start;
+            gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+        }
+        .file-title { font-weight: bold; font-size: 15px; color: #0f172a; word-break: break-all; }
+        .file-sub { font-size: 12px; color: #64748b; line-height: 1.6; margin-bottom: 10px; word-break: break-all; }
+        .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+        .badge {
+            display: inline-block; padding: 3px 8px; border-radius: 6px;
+            font-size: 11px; font-weight: bold;
+        }
+        .badge-ok { background: #dcfce7; color: #166534; }
+        .badge-off { background: #fee2e2; color: #991b1b; }
+        .badge-info { background: #e0e7ff; color: #3730a3; }
+        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .empty { text-align: center; padding: 32px 16px; color: #64748b; font-size: 14px; }
+
+        /* モーダル */
+        .modal-bg {
+            display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.5);
+            align-items: center; justify-content: center; padding: 16px; z-index: 100;
+        }
+        .modal {
+            background: #fff; border-radius: 16px; max-width: 440px; width: 100%;
+            padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+        .modal h2 { margin: 0 0 8px; font-size: 18px; }
+        .modal-section {
+            border-top: 1px solid #e2e8f0; padding-top: 14px; margin-top: 14px;
+        }
+        .modal-label { font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 6px; display: block; }
+        .modal-row { display: flex; gap: 8px; align-items: center; }
+        .modal-row input { margin-bottom: 0; flex: 1; }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>🛡️ 管理者専用：削除申請リスト</h1>
-        <div class="login-row">
-            <input type="password" id="adminPass" placeholder="管理者パスワードを入力">
-            <button onclick="loadRequests()">申請一覧を表示</button>
+        <div class="top-bar">
+            <h1>🛡️ 管理者ページ</h1>
+            <a href="/" class="back-link">← トップページへ戻る</a>
         </div>
-        <div id="list"></div>
+
+        <!-- ログイン画面 -->
+        <div class="card login-box" id="loginCard">
+            <h2 style="margin-top:0; font-size:18px;">管理者ログイン</h2>
+            <p style="font-size:13px; color:#64748b;">管理者パスワードを入力してください</p>
+            <input type="password" id="adminPassInput" placeholder="管理者パスワード" onkeydown="if(event.key==='Enter') login()">
+            <button class="btn btn-primary" style="width:100%; padding:12px;" onclick="login()">ログイン</button>
+        </div>
+
+        <!-- 管理画面本体 -->
+        <div id="adminPanel" style="display:none;">
+            <div class="tabs">
+                <button class="tab-btn active" id="tabFilesBtn" onclick="switchTab('files')">📁 保存ファイル管理</button>
+                <button class="tab-btn" id="tabReqBtn" onclick="switchTab('requests')">📩 削除申請一覧</button>
+            </div>
+
+            <!-- 保存ファイル一覧 -->
+            <div class="card" id="filesSection">
+                <div class="summary-row">
+                    <span id="filesSummary">読み込み中...</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadFiles()">🔄 再読み込み</button>
+                </div>
+                <div id="filesList"></div>
+            </div>
+
+            <!-- 削除申請一覧 -->
+            <div class="card" id="requestsSection" style="display:none;">
+                <div class="summary-row">
+                    <span id="reqSummary">読み込み中...</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadRequests()">🔄 再読み込み</button>
+                </div>
+                <div id="requestsList"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- コード編集・削除モーダル -->
+    <div class="modal-bg" id="codeModal">
+        <div class="modal">
+            <h2>🔑 コードの編集・削除</h2>
+            <div id="modalFileName" style="font-size:12px; color:#64748b; word-break:break-all;"></div>
+            <div style="font-size:11px; color:#92400e; background:#fffbeb; padding:8px 10px; border-radius:8px; margin-top:8px;">
+                ※ 元のコードはハッシュ化されているため確認できません。新しいコードで上書きするか、削除（無効化）できます。
+            </div>
+
+            <div class="modal-section">
+                <label class="modal-label">削除コード（/delete 用）</label>
+                <div class="modal-row">
+                    <input type="text" id="newDeleteCodeInput" placeholder="新しい削除コード">
+                    <button class="btn btn-primary btn-sm" onclick="updateCode('deleteCode', 'set')">変更</button>
+                </div>
+                <button class="btn btn-danger btn-sm" style="margin-top:8px; width:100%;" onclick="updateCode('deleteCode', 'clear')">削除コードを無効化（削除）</button>
+            </div>
+
+            <div class="modal-section">
+                <label class="modal-label">公開者専用パスワード（/manage 用）</label>
+                <div class="modal-row">
+                    <input type="text" id="newOwnerPassInput" placeholder="新しい公開者専用パスワード">
+                    <button class="btn btn-primary btn-sm" onclick="updateCode('ownerPassword', 'set')">変更</button>
+                </div>
+                <button class="btn btn-danger btn-sm" style="margin-top:8px; width:100%;" onclick="updateCode('ownerPassword', 'clear')">公開者専用パスワードを無効化（削除）</button>
+            </div>
+
+            <div class="modal-section" style="text-align:right;">
+                <button class="btn btn-secondary" onclick="closeCodeModal()">閉じる</button>
+            </div>
+        </div>
     </div>
 
     <script>
+        let adminPassword = '';
+        let currentEditFilename = '';
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function formatBytes(bytes) {
+            if (!bytes) return '0 B';
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+        }
+
+        function formatDate(ms) {
+            if (!ms) return '不明';
+            return new Date(ms).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+        }
+
+        async function login() {
+            const pass = document.getElementById('adminPassInput').value.trim();
+            if (!pass) return alert('パスワードを入力してください');
+
+            const res = await fetch('/api/admin/files', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminPassword: pass })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                return alert(data.error || 'ログインに失敗しました');
+            }
+
+            adminPassword = pass;
+            document.getElementById('loginCard').style.display = 'none';
+            document.getElementById('adminPanel').style.display = 'block';
+            renderFiles(data.files || []);
+            loadRequests();
+        }
+
+        function switchTab(tab) {
+            const isFiles = tab === 'files';
+            document.getElementById('filesSection').style.display = isFiles ? 'block' : 'none';
+            document.getElementById('requestsSection').style.display = isFiles ? 'none' : 'block';
+            document.getElementById('tabFilesBtn').classList.toggle('active', isFiles);
+            document.getElementById('tabReqBtn').classList.toggle('active', !isFiles);
+        }
+
+        async function loadFiles() {
+            document.getElementById('filesList').innerHTML = '<div class="empty">読み込み中...</div>';
+            const res = await fetch('/api/admin/files', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminPassword })
+            });
+            const data = await res.json();
+            if (!res.ok) return alert(data.error || '取得に失敗しました');
+            renderFiles(data.files || []);
+        }
+
+        function renderFiles(files) {
+            const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
+            document.getElementById('filesSummary').textContent = `合計 ${files.length} 件（${formatBytes(totalSize)}）`;
+
+            const listEl = document.getElementById('filesList');
+            if (files.length === 0) {
+                listEl.innerHTML = '<div class="empty">保存されているファイルはありません</div>';
+                return;
+            }
+
+            listEl.innerHTML = files.map(f => {
+                const encoded = encodeURIComponent(f.filename);
+                const expireLabel = f.expiresAt ? formatDate(f.expiresAt) + ' まで' : '無期限';
+                const modeLabel = f.displayMode === 'download' ? 'ダウンロード専用' : 'ブラウザ表示';
+                const delBadge = f.hasMeta
+                    ? (f.hasDeleteCode ? '<span class="badge badge-ok">削除コード: 有効</span>' : '<span class="badge badge-off">削除コード: 無効</span>')
+                    : '<span class="badge badge-off">メタデータなし</span>';
+                const ownerBadge = f.hasMeta
+                    ? (f.hasOwnerPassword ? '<span class="badge badge-ok">公開者PW: 有効</span>' : '<span class="badge badge-off">公開者PW: 無効</span>')
+                    : '';
+
+                return `
+                    <div class="file-item">
+                        <div class="file-header">
+                            <div class="file-title">${escapeHtml(f.originalName)}</div>
+                            <div style="font-size:12px; color:#475569; font-weight:bold;">${formatBytes(f.size)}</div>
+                        </div>
+                        <div class="file-sub">
+                            保存ID: ${escapeHtml(f.filename)}<br>
+                            作成: ${formatDate(f.createdAt)} / 期限: ${expireLabel}
+                        </div>
+                        <div class="badges">
+                            <span class="badge badge-info">${modeLabel}</span>
+                            ${delBadge}
+                            ${ownerBadge}
+                        </div>
+                        <div class="actions">
+                            <a href="/files/${encoded}" target="_blank" class="btn btn-secondary btn-sm">共有ページ ↗</a>
+                            <a href="/raw/${encoded}" target="_blank" class="btn btn-secondary btn-sm">直接開く ↗</a>
+                            ${f.hasMeta ? `<button class="btn btn-warn btn-sm" onclick="openCodeModal('${escapeHtml(f.filename)}', '${escapeHtml(f.originalName)}')">🔑 コード編集・削除</button>` : ''}
+                            <button class="btn btn-danger btn-sm" onclick="deleteFile('${escapeHtml(f.filename)}', '${escapeHtml(f.originalName)}')">🗑️ 完全削除</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openCodeModal(filename, originalName) {
+            currentEditFilename = filename;
+            document.getElementById('modalFileName').textContent = `対象: ${originalName} (${filename})`;
+            document.getElementById('newDeleteCodeInput').value = '';
+            document.getElementById('newOwnerPassInput').value = '';
+            document.getElementById('codeModal').style.display = 'flex';
+        }
+
+        function closeCodeModal() {
+            document.getElementById('codeModal').style.display = 'none';
+            currentEditFilename = '';
+        }
+
+        async function updateCode(target, mode) {
+            if (!currentEditFilename) return;
+            const inputId = target === 'deleteCode' ? 'newDeleteCodeInput' : 'newOwnerPassInput';
+            const newValue = document.getElementById(inputId).value.trim();
+
+            if (mode === 'set' && !newValue) {
+                return alert('新しいコード・パスワードを入力してください');
+            }
+            if (mode === 'clear') {
+                const label = target === 'deleteCode' ? '削除コード' : '公開者専用パスワード';
+                if (!confirm(`${label}を削除（無効化）しますか？`)) return;
+            }
+
+            const res = await fetch('/api/admin/files/codes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    adminPassword,
+                    filename: currentEditFilename,
+                    target,
+                    mode,
+                    newValue
+                })
+            });
+            const data = await res.json();
+            alert(data.message || data.error || '処理に失敗しました');
+            if (res.ok) {
+                document.getElementById(inputId).value = '';
+                loadFiles();
+            }
+        }
+
+        async function deleteFile(filename, originalName) {
+            if (!confirm(`「${originalName}」を完全に削除しますか？\nこの操作は取り消せません。`)) return;
+            const res = await fetch('/api/admin/files/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminPassword, filename })
+            });
+            const data = await res.json();
+            alert(data.message || data.error || '削除に失敗しました');
+            if (res.ok) {
+                loadFiles();
+                loadRequests();
+            }
+        }
+
         async function loadRequests() {
-            const adminPassword = document.getElementById('adminPass').value;
             const res = await fetch('/api/admin/requests', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ adminPassword })
             });
             const data = await res.json();
-            if (!res.ok) return alert(data.error);
+            if (!res.ok) return;
+            const requests = data.requests || [];
+            document.getElementById('reqSummary').textContent = `未処理の削除申請: ${requests.length} 件`;
 
-            const list = document.getElementById('list');
-            if (!data.requests.length) {
-                list.innerHTML = '<p style="color:#64748b;">現在届いている削除申請はありません。</p>';
+            const listEl = document.getElementById('requestsList');
+            if (requests.length === 0) {
+                listEl.innerHTML = '<div class="empty">現在、削除申請はありません</div>';
                 return;
             }
-            list.innerHTML = data.requests.map(r => `
-                <div class="req-card">
-                    <div class="req-url"><a href="${r.url}" target="_blank">${r.url}</a></div>
-                    <div class="req-reason">理由: ${r.reason}</div>
-                    <div class="req-date">申請日時: ${r.requestedAt}</div>
+
+            listEl.innerHTML = requests.map(r => `
+                <div class="file-item">
+                    <div class="file-title">${escapeHtml(r.filename)}</div>
+                    <div class="file-sub">
+                        申請日時: ${escapeHtml(r.requestedAt)}<br>
+                        対象URL: <a href="${escapeHtml(r.url)}" target="_blank">${escapeHtml(r.url)}</a><br>
+                        理由: ${escapeHtml(r.reason)}
+                    </div>
                     <div class="actions">
-                        <button class="btn-del" onclick="handleReq('${r.id}', 'approve')">承認してファイルを削除</button>
-                        <button class="btn-rej" onclick="handleReq('${r.id}', 'reject')">申請を却下</button>
+                        <button class="btn btn-danger btn-sm" onclick="handleRequest('${escapeHtml(r.id)}', 'approve')">承認して削除</button>
+                        <button class="btn btn-secondary btn-sm" onclick="handleRequest('${escapeHtml(r.id)}', 'reject')">却下</button>
                     </div>
                 </div>
             `).join('');
         }
 
-        async function handleReq(requestId, action) {
-            const adminPassword = document.getElementById('adminPass').value;
+        async function handleRequest(requestId, action) {
+            const label = action === 'approve' ? 'ファイルを削除して申請を完了' : '申請を却下';
+            if (!confirm(`${label}しますか？`)) return;
             const res = await fetch('/api/admin/action', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ adminPassword, requestId, action })
             });
             const data = await res.json();
-            alert(data.message || data.error);
-            if (res.ok) loadRequests();
+            alert(data.message || data.error || '処理に失敗しました');
+            if (res.ok) {
+                loadRequests();
+                loadFiles();
+            }
         }
     </script>
 </body>
