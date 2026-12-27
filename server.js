@@ -584,7 +584,6 @@ app.post('/api/admin/files/bulk-delete', async (req, res) => {
             removeTargets.push(name, `meta/${name}.json`);
         }
 
-        // Supabaseのremove制限を考慮して100件ずつ分割削除
         for (let i = 0; i < removeTargets.length; i += 100) {
             await supabase.storage.from(BUCKET_NAME).remove(removeTargets.slice(i, i + 100));
         }
@@ -845,7 +844,7 @@ app.get('/raw/:filename', async (req, res) => {
         const filename = path.basename(req.params.filename);
         const meta = await getMeta(filename);
 
-        if (!meta) return res.status(404).send('ファイルが見つかりません');
+        if (!meta) return res.status(404).send('ファイルが管理者や期限切れによって削除されたまたはファイルが見つかりません');
         if (meta.expiresAt && Date.now() > meta.expiresAt) {
             await deleteFileAndMeta(filename);
             return res.status(410).send('このファイルは公開期限が終了したため削除されました');
@@ -855,7 +854,7 @@ app.get('/raw/:filename', async (req, res) => {
             .from(BUCKET_NAME)
             .download(filename);
 
-        if (error || !data) return res.status(404).send('ファイルが見つかりません');
+        if (error || !data) return res.status(404).send('ファイルが管理者や期限切れによって削除されたまたはファイルが見つかりません');
 
         const arrayBuffer = await data.arrayBuffer();
 
@@ -901,7 +900,9 @@ app.get('/files/:filename', async (req, res) => {
         return res.status(404).send(`
             <!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>404</title></head>
             <body style="font-family:sans-serif;text-align:center;padding:60px;background:#f8fafc;color:#334155;">
-                <h2>ファイルが見つかりません</h2><p>すでに削除されたか、URLが間違っています。</p><a href="/" style="color:#4f46e5;">トップページへ戻る</a>
+                <h2>ファイルが管理者や期限切れによって削除されたまたはファイルが見つかりません</h2>
+                <p>URLが間違っているか、すでに利用できなくなっています。</p>
+                <a href="/" style="color:#4f46e5;">トップページへ戻る</a>
             </body></html>
         `);
     }
