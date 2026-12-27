@@ -48,35 +48,8 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-// バケット全体の現在の使用容量（バイト）を計算
-async function getBucketUsageBytes() {
-    let totalBytes = 0;
-    const folders = ['', 'meta', 'system'];
-
-    for (const folder of folders) {
-        let offset = 0;
-        const limit = 1000;
-        while (true) {
-            const { data, error } = await supabase.storage
-                .from(BUCKET_NAME)
-                .list(folder, { limit, offset });
-
-            if (error || !data || data.length === 0) break;
-
-            for (const item of data) {
-                if (item.metadata && typeof item.metadata.size === 'number') {
-                    totalBytes += item.metadata.size;
-                }
-            }
-            if (data.length < limit) break;
-            offset += limit;
-        }
-    }
-    return totalBytes;
-}
-
-// ルート直下のアップロード済みファイル一覧を取得
-async function listRootFiles() {
+// 指定フォルダ内の実ファイル一覧を取得
+async function listFolderFiles(folder = '') {
     const files = [];
     let offset = 0;
     const limit = 1000;
@@ -84,7 +57,7 @@ async function listRootFiles() {
     while (true) {
         const { data, error } = await supabase.storage
             .from(BUCKET_NAME)
-            .list('', { limit, offset, sortBy: { column: 'created_at', order: 'desc' } });
+            .list(folder, { limit, offset, sortBy: { column: 'created_at', order: 'desc' } });
 
         if (error || !data || data.length === 0) break;
 
@@ -99,27 +72,49 @@ async function listRootFiles() {
     return files;
 }
 
-async function saveMeta(filename, meta) {
-    const metaBuffer = Buffer.from(JSON.stringify(meta), 'utf-8');
+// バケット全体の現在の使用容量（バイト）を計算
+async function getBucketUsageBytes() {
+    let totalBytes = 0;
+    const folders = ['', 'meta', 'system'];
+
+    for (const folder of folders) {
+        const items = await listFolderFiles(folder);
+        for (const item of items) {
+            totalBytes += item.metadata.size || 0;
+        }
+    }
+    return totalBytes;
+}
+
+async function saveJsonFile(storagePath, obj) {
+    const buf = Buffer.from(JSON.stringify(obj, null, 2), 'utf-8');
     await supabase.storage
         .from(BUCKET_NAME)
-        .upload(`meta/${filename}.json`, metaBuffer, {
+        .upload(storagePath, buf, {
             contentType: 'application/json',
             upsert: true
         });
 }
 
-async function getMeta(filename) {
+async function getJsonFile(storagePath, fallback = null) {
     const { data, error } = await supabase.storage
         .from(BUCKET_NAME)
-        .download(`meta/${filename}.json`);
-    if (error || !data) return null;
+        .download(storagePath);
+    if (error || !data) return fallback;
     try {
         const text = await data.text();
         return JSON.parse(text);
     } catch (e) {
-        return null;
+        return fallback;
     }
+}
+
+async function saveMeta(filename, meta) {
+    await saveJsonFile(`meta/${filename}.json`, meta);
+}
+
+async function getMeta(filename) {
+    return await getJsonFile(`meta/${filename}.json`, null);
 }
 
 async function deleteFileAndMeta(filename) {
@@ -127,26 +122,45 @@ async function deleteFileAndMeta(filename) {
 }
 
 async function getRequests() {
-    const { data, error } = await supabase.storage
-        .from(BUCKET_NAME)
-        .download('system/delete_requests.json');
-    if (error || !data) return [];
-    try {
-        const text = await data.text();
-        return JSON.parse(text);
-    } catch (e) {
-        return [];
-    }
+    return await getJsonFile('system/delete_requests.json', []);
 }
 
 async function saveRequests(requests) {
-    const buf = Buffer.from(JSON.stringify(requests, null, 2), 'utf-8');
-    await supabase.storage
-        .from(BUCKET_NAME)
-        .upload('system/delete_requests.json', buf, {
-            contentType: 'application/json',
-            upsert: true
+    await saveJsonFile('system/delete_requests.json', requests);
+}
+
+async function getSettings() {
+    return await getJsonFile('system/settings.json', { manualPause: false });
+}
+
+async function saveSettings(settings) {
+    await saveJsonFile('system/settings.json', settings);
+}
+
+async function getAdminLogs() {
+    return await getJsonFile('system/admin_log.json', []);
+}
+
+async function appendAdminLog(action, detail = '') {
+    try {
+        const logs = await getAdminLogs();
+        logs.unshift({
+            time: new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' }),
+            action,
+            detail
         });
+        await saveJsonFile('system/admin_log.json', logs.slice(0, 50));
+    } catch (e) {
+        console.error('Log write error:', e);
+    }
+}
+
+function checkAdmin(req, res) {
+    if (req.body.adminPassword !== ADMIN_PASSWORD) {
+        res.status(403).json({ error: '管理者パスワードが違います' });
+        return false;
+    }
+    return true;
 }
 
 // HTMLページ用ルーティング
@@ -170,10 +184,16 @@ app.get('/ping', (req, res) => {
 // 0. サーバーのアップロード受付状態・容量確認API
 app.get('/api/status', async (req, res) => {
     try {
-        const usedBytes = await getBucketUsageBytes();
-        const paused = usedBytes >= MAX_STORAGE_BYTES;
+        const [usedBytes, settings] = await Promise.all([
+            getBucketUsageBytes(),
+            getSettings()
+        ]);
+        const capacityPaused = usedBytes >= MAX_STORAGE_BYTES;
+        const manualPause = Boolean(settings && settings.manualPause);
         res.json({
-            paused: paused,
+            paused: capacityPaused || manualPause,
+            manualPause: manualPause,
+            capacityPaused: capacityPaused,
             usedMB: (usedBytes / (1024 * 1024)).toFixed(1),
             maxMB: Math.round(MAX_STORAGE_BYTES / (1024 * 1024))
         });
@@ -189,8 +209,17 @@ app.post('/upload', upload.single('file'), async (req, res) => {
             return res.status(400).json({ error: 'ファイルが選択されていません' });
         }
 
-        // 容量制限チェック
-        const usedBytes = await getBucketUsageBytes();
+        const [usedBytes, settings] = await Promise.all([
+            getBucketUsageBytes(),
+            getSettings()
+        ]);
+
+        if (settings && settings.manualPause) {
+            return res.status(503).json({
+                paused: true,
+                error: '管理者メンテナンスのため、現在新規アップロードを一時停止しています。'
+            });
+        }
         if (usedBytes >= MAX_STORAGE_BYTES) {
             return res.status(503).json({
                 paused: true,
@@ -403,44 +432,40 @@ app.post('/api/manage/update', upload.single('file'), async (req, res) => {
     }
 });
 
+// ==========================================
 // 6. 管理者用API
-app.post('/api/admin/requests', async (req, res) => {
-    if (req.body.adminPassword !== ADMIN_PASSWORD) {
-        return res.status(403).json({ error: '管理者パスワードが違います' });
-    }
-    const requests = await getRequests();
-    res.json({ requests });
-});
+// ==========================================
 
-app.post('/api/admin/action', async (req, res) => {
-    const { adminPassword, requestId, action } = req.body;
-    if (adminPassword !== ADMIN_PASSWORD) {
-        return res.status(403).json({ error: '管理者パスワードが違います' });
-    }
-
-    let requests = await getRequests();
-    const target = requests.find(r => r.id === requestId);
-    if (!target) return res.status(404).json({ error: '申請が見つかりません' });
-
-    if (action === 'approve') {
-        await deleteFileAndMeta(target.filename);
-    }
-
-    requests = requests.filter(r => r.id !== requestId);
-    await saveRequests(requests);
-    res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
-});
-
-// 6-2. 管理者用：全ファイル一覧取得API（ハッシュ値付き）
-app.post('/api/admin/files', async (req, res) => {
-    if (req.body.adminPassword !== ADMIN_PASSWORD) {
-        return res.status(403).json({ error: '管理者パスワードが違います' });
-    }
+// 6-1. ダッシュボード概要＋全ファイル一覧取得
+app.post('/api/admin/overview', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
     try {
-        const rawFiles = await listRootFiles();
+        const [rootFiles, metaFiles, systemFiles, requests, settings, logs] = await Promise.all([
+            listFolderFiles(''),
+            listFolderFiles('meta'),
+            listFolderFiles('system'),
+            getRequests(),
+            getSettings(),
+            getAdminLogs()
+        ]);
+
+        const rootNameSet = new Set(rootFiles.map(f => f.name));
+        let orphanMetaCount = 0;
+        for (const mf of metaFiles) {
+            const baseName = mf.name.endsWith('.json') ? mf.name.slice(0, -5) : mf.name;
+            if (!rootNameSet.has(baseName)) orphanMetaCount++;
+        }
+
+        let totalBytes = 0;
+        for (const f of [...rootFiles, ...metaFiles, ...systemFiles]) {
+            totalBytes += (f.metadata && f.metadata.size) ? f.metadata.size : 0;
+        }
+
+        const now = Date.now();
         const fileList = await Promise.all(
-            rawFiles.map(async (item) => {
+            rootFiles.map(async (item) => {
                 const meta = await getMeta(item.name);
+                const expiresAt = meta ? meta.expiresAt : null;
                 return {
                     filename: item.name,
                     originalName: meta ? meta.originalName : item.name,
@@ -448,7 +473,8 @@ app.post('/api/admin/files', async (req, res) => {
                     mimeType: meta ? meta.mimeType : (item.metadata ? item.metadata.mimetype : ''),
                     displayMode: meta ? (meta.displayMode || 'inline') : 'inline',
                     createdAt: meta && meta.createdAt ? meta.createdAt : (item.created_at ? new Date(item.created_at).getTime() : null),
-                    expiresAt: meta ? meta.expiresAt : null,
+                    expiresAt: expiresAt,
+                    isExpired: Boolean(expiresAt && now > expiresAt),
                     hasMeta: Boolean(meta),
                     hasDeleteCode: Boolean(meta && meta.deleteCodeHash),
                     hasOwnerPassword: Boolean(meta && meta.ownerPasswordHash),
@@ -457,22 +483,76 @@ app.post('/api/admin/files', async (req, res) => {
                 };
             })
         );
-        res.json({ files: fileList });
+
+        const expiredCount = fileList.filter(f => f.isExpired).length;
+        const noMetaCount = fileList.filter(f => !f.hasMeta).length;
+
+        res.json({
+            stats: {
+                usedBytes: totalBytes,
+                usedMB: (totalBytes / (1024 * 1024)).toFixed(2),
+                maxMB: Math.round(MAX_STORAGE_BYTES / (1024 * 1024)),
+                fileCount: fileList.length,
+                expiredCount,
+                noMetaCount,
+                orphanMetaCount,
+                metaFileCount: metaFiles.length,
+                systemFileCount: systemFiles.length,
+                pendingRequests: requests.length,
+                manualPause: Boolean(settings && settings.manualPause)
+            },
+            files: fileList,
+            storage: {
+                meta: metaFiles.map(f => ({
+                    path: `meta/${f.name}`,
+                    name: f.name,
+                    size: f.metadata ? f.metadata.size : 0,
+                    createdAt: f.created_at ? new Date(f.created_at).getTime() : null,
+                    isOrphan: !rootNameSet.has(f.name.endsWith('.json') ? f.name.slice(0, -5) : f.name)
+                })),
+                system: systemFiles.map(f => ({
+                    path: `system/${f.name}`,
+                    name: f.name,
+                    size: f.metadata ? f.metadata.size : 0,
+                    createdAt: f.created_at ? new Date(f.created_at).getTime() : null
+                }))
+            },
+            requests,
+            logs
+        });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'ファイル一覧の取得に失敗しました' });
+        res.status(500).json({ error: '管理データの取得に失敗しました' });
     }
 });
 
-// 6-3. 管理者用：ファイル強制削除API
+// 6-2. 手動アップロード停止/再開切り替え
+app.post('/api/admin/settings/pause', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    try {
+        const manualPause = Boolean(req.body.manualPause);
+        await saveSettings({ manualPause });
+        await appendAdminLog(
+            manualPause ? '新規アップロード手動停止' : '新規アップロード受付再開',
+            manualPause ? '管理者によるメンテナンス停止' : '通常受付に復帰'
+        );
+        res.json({
+            manualPause,
+            message: manualPause
+                ? '新規アップロードを手動停止しました'
+                : '新規アップロードの受付を再開しました'
+        });
+    } catch (err) {
+        res.status(500).json({ error: '設定の保存に失敗しました' });
+    }
+});
+
+// 6-3. 単一ファイル強制削除
 app.post('/api/admin/files/delete', async (req, res) => {
-    const { adminPassword, filename } = req.body;
-    if (adminPassword !== ADMIN_PASSWORD) {
-        return res.status(403).json({ error: '管理者パスワードが違います' });
-    }
-    if (!filename) {
-        return res.status(400).json({ error: 'ファイル名が指定されていません' });
-    }
+    if (!checkAdmin(req, res)) return;
+    const { filename } = req.body;
+    if (!filename) return res.status(400).json({ error: 'ファイル名が指定されていません' });
+
     try {
         const safeName = path.basename(filename);
         await deleteFileAndMeta(safeName);
@@ -483,6 +563,7 @@ app.post('/api/admin/files/delete', async (req, res) => {
             await saveRequests(filtered);
         }
 
+        await appendAdminLog('ファイル削除', safeName);
         res.json({ message: 'ファイルを完全に削除しました' });
     } catch (err) {
         console.error(err);
@@ -490,56 +571,272 @@ app.post('/api/admin/files/delete', async (req, res) => {
     }
 });
 
-// 6-4. 管理者用：削除コード・公開者専用パスワードの編集／削除（無効化）API
-app.post('/api/admin/files/codes', async (req, res) => {
-    const { adminPassword, filename, target, mode, newValue } = req.body;
-    if (adminPassword !== ADMIN_PASSWORD) {
-        return res.status(403).json({ error: '管理者パスワードが違います' });
+// 6-4. 選択ファイル一括削除
+app.post('/api/admin/files/bulk-delete', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const filenames = Array.isArray(req.body.filenames) ? req.body.filenames : [];
+    if (filenames.length === 0) return res.status(400).json({ error: '削除対象が選択されていません' });
+
+    try {
+        const safeNames = filenames.map(f => path.basename(String(f)));
+        const removeTargets = [];
+        for (const name of safeNames) {
+            removeTargets.push(name, `meta/${name}.json`);
+        }
+
+        // Supabaseのremove制限を考慮して100件ずつ分割削除
+        for (let i = 0; i < removeTargets.length; i += 100) {
+            await supabase.storage.from(BUCKET_NAME).remove(removeTargets.slice(i, i + 100));
+        }
+
+        const removedSet = new Set(safeNames);
+        let requests = await getRequests();
+        const filtered = requests.filter(r => !removedSet.has(r.filename));
+        if (filtered.length !== requests.length) {
+            await saveRequests(filtered);
+        }
+
+        await appendAdminLog('一括削除', `${safeNames.length}件のファイルを削除`);
+        res.json({ message: `${safeNames.length} 件のファイルを完全に削除しました` });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: '一括削除に失敗しました' });
     }
-    if (!filename || !['deleteCode', 'ownerPassword'].includes(target) || !['set', 'clear'].includes(mode)) {
+});
+
+// 6-5. 期限切れファイル一括クリーンアップ
+app.post('/api/admin/cleanup/expired', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    try {
+        const rootFiles = await listFolderFiles('');
+        const now = Date.now();
+        const targets = [];
+
+        for (const item of rootFiles) {
+            const meta = await getMeta(item.name);
+            if (meta && meta.expiresAt && now > meta.expiresAt) {
+                targets.push(item.name);
+            }
+        }
+
+        if (targets.length === 0) {
+            return res.json({ message: '期限切れのファイルはありませんでした', count: 0 });
+        }
+
+        const removePaths = targets.flatMap(n => [n, `meta/${n}.json`]);
+        for (let i = 0; i < removePaths.length; i += 100) {
+            await supabase.storage.from(BUCKET_NAME).remove(removePaths.slice(i, i + 100));
+        }
+
+        await appendAdminLog('期限切れ一括削除', `${targets.length}件を削除`);
+        res.json({ message: `期限切れファイル ${targets.length} 件を削除しました`, count: targets.length });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'クリーンアップに失敗しました' });
+    }
+});
+
+// 6-6. 孤立メタデータ（本体がないmeta/*.json）一括整理
+app.post('/api/admin/cleanup/orphans', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    try {
+        const [rootFiles, metaFiles] = await Promise.all([
+            listFolderFiles(''),
+            listFolderFiles('meta')
+        ]);
+        const rootSet = new Set(rootFiles.map(f => f.name));
+        const orphans = [];
+
+        for (const mf of metaFiles) {
+            const baseName = mf.name.endsWith('.json') ? mf.name.slice(0, -5) : mf.name;
+            if (!rootSet.has(baseName)) {
+                orphans.push(`meta/${mf.name}`);
+            }
+        }
+
+        if (orphans.length === 0) {
+            return res.json({ message: '孤立したメタデータはありませんでした', count: 0 });
+        }
+
+        for (let i = 0; i < orphans.length; i += 100) {
+            await supabase.storage.from(BUCKET_NAME).remove(orphans.slice(i, i + 100));
+        }
+
+        await appendAdminLog('孤立メタデータ整理', `${orphans.length}件を削除`);
+        res.json({ message: `孤立メタデータ ${orphans.length} 件を削除しました`, count: orphans.length });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: '整理に失敗しました' });
+    }
+});
+
+// 6-7. ファイル情報編集（元のファイル名・公開形式・有効期限）
+app.post('/api/admin/files/edit-meta', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const { filename, originalName, displayMode, expireType, expireDays } = req.body;
+    if (!filename) return res.status(400).json({ error: 'ファイル名が指定されていません' });
+
+    try {
+        const safeName = path.basename(filename);
+        let meta = await getMeta(safeName);
+        if (!meta) {
+            meta = {
+                filename: safeName,
+                originalName: originalName || safeName,
+                mimeType: 'application/octet-stream',
+                displayMode: 'inline',
+                deleteCodeHash: null,
+                ownerPasswordHash: null,
+                expiresAt: null,
+                createdAt: Date.now()
+            };
+        }
+
+        if (originalName && String(originalName).trim()) {
+            meta.originalName = String(originalName).trim();
+        }
+        if (displayMode === 'inline' || displayMode === 'download') {
+            meta.displayMode = displayMode;
+        }
+        if (expireType === 'unlimited') {
+            meta.expiresAt = null;
+        } else if (expireType === 'days') {
+            const days = parseInt(expireDays, 10);
+            if (isNaN(days) || days < 1 || days > 3650) {
+                return res.status(400).json({ error: '日数は1〜3650の間で指定してください' });
+            }
+            meta.expiresAt = Date.now() + days * 24 * 60 * 60 * 1000;
+        }
+
+        await saveMeta(safeName, meta);
+        await appendAdminLog('ファイル設定編集', `${safeName} (${meta.originalName})`);
+        res.json({ message: 'ファイル設定を更新しました' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'ファイル設定の更新に失敗しました' });
+    }
+});
+
+// 6-8. 削除コード・公開者専用パスワードの編集／ランダム再発行／無効化
+app.post('/api/admin/files/codes', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const { filename, target, mode, newValue } = req.body;
+    if (!filename || !['deleteCode', 'ownerPassword'].includes(target) || !['set', 'random', 'clear'].includes(mode)) {
         return res.status(400).json({ error: 'リクエスト内容が正しくありません' });
     }
+
     try {
         const safeName = path.basename(filename);
         const meta = await getMeta(safeName);
         if (!meta) {
-            return res.status(404).json({ error: 'メタデータが見つかりません（古いファイルや手動アップロードファイルの可能性があります）' });
+            return res.status(404).json({ error: 'メタデータが見つかりません。先に「ファイル設定編集」から保存してください。' });
         }
+
+        const label = target === 'deleteCode' ? '削除コード' : '公開者専用パスワード';
+        let generatedPlain = null;
 
         if (mode === 'set') {
             const trimmed = String(newValue || '').trim();
-            if (!trimmed) {
-                return res.status(400).json({ error: '新しいコード・パスワードを入力してください' });
-            }
+            if (!trimmed) return res.status(400).json({ error: '新しいコード・パスワードを入力してください' });
             const hashed = hashText(trimmed);
-            if (target === 'deleteCode') {
-                meta.deleteCodeHash = hashed;
-            } else {
-                meta.ownerPasswordHash = hashed;
-            }
+            if (target === 'deleteCode') meta.deleteCodeHash = hashed;
+            else meta.ownerPasswordHash = hashed;
             await saveMeta(safeName, meta);
-            return res.json({
-                message: target === 'deleteCode'
-                    ? '削除コードを更新しました'
-                    : '公開者専用パスワードを更新しました'
-            });
-        } else {
-            if (target === 'deleteCode') {
-                meta.deleteCodeHash = null;
-            } else {
-                meta.ownerPasswordHash = null;
-            }
+            await appendAdminLog(`${label}変更`, safeName);
+            return res.json({ message: `${label}を更新しました` });
+        }
+
+        if (mode === 'random') {
+            generatedPlain = target === 'deleteCode'
+                ? crypto.randomBytes(4).toString('hex')
+                : crypto.randomBytes(6).toString('hex');
+            const hashed = hashText(generatedPlain);
+            if (target === 'deleteCode') meta.deleteCodeHash = hashed;
+            else meta.ownerPasswordHash = hashed;
             await saveMeta(safeName, meta);
+            await appendAdminLog(`${label}ランダム再発行`, safeName);
             return res.json({
-                message: target === 'deleteCode'
-                    ? '削除コードを削除（無効化）しました'
-                    : '公開者専用パスワードを削除（無効化）しました'
+                message: `${label}を再発行しました`,
+                generatedCode: generatedPlain
             });
         }
+
+        if (target === 'deleteCode') meta.deleteCodeHash = null;
+        else meta.ownerPasswordHash = null;
+        await saveMeta(safeName, meta);
+        await appendAdminLog(`${label}無効化`, safeName);
+        return res.json({ message: `${label}を削除（無効化）しました` });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'コードの更新に失敗しました' });
     }
+});
+
+// 6-9. Supabase内 JSON/システムファイルの直接閲覧
+app.post('/api/admin/storage/read', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const { storagePath } = req.body;
+    if (!storagePath || (!storagePath.startsWith('meta/') && !storagePath.startsWith('system/'))) {
+        return res.status(400).json({ error: '閲覧できないパスです' });
+    }
+    try {
+        const { data, error } = await supabase.storage.from(BUCKET_NAME).download(storagePath);
+        if (error || !data) return res.status(404).json({ error: 'ファイルが見つかりません' });
+        const text = await data.text();
+        res.json({ path: storagePath, content: text });
+    } catch (err) {
+        res.status(500).json({ error: '読み込みに失敗しました' });
+    }
+});
+
+// 6-10. Supabase内 meta/system ファイルの直接削除
+app.post('/api/admin/storage/delete', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const { storagePath } = req.body;
+    if (!storagePath || (!storagePath.startsWith('meta/') && !storagePath.startsWith('system/'))) {
+        return res.status(400).json({ error: '削除できないパスです' });
+    }
+    try {
+        await supabase.storage.from(BUCKET_NAME).remove([storagePath]);
+        await appendAdminLog('ストレージファイル削除', storagePath);
+        res.json({ message: `${storagePath} を削除しました` });
+    } catch (err) {
+        res.status(500).json({ error: '削除に失敗しました' });
+    }
+});
+
+// 6-11. 削除申請一覧＆対応
+app.post('/api/admin/requests', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const requests = await getRequests();
+    res.json({ requests });
+});
+
+app.post('/api/admin/action', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    const { requestId, action } = req.body;
+
+    let requests = await getRequests();
+    const target = requests.find(r => r.id === requestId);
+    if (!target) return res.status(404).json({ error: '申請が見つかりません' });
+
+    if (action === 'approve') {
+        await deleteFileAndMeta(target.filename);
+        await appendAdminLog('削除申請を承認・削除', target.filename);
+    } else {
+        await appendAdminLog('削除申請を却下', target.filename);
+    }
+
+    requests = requests.filter(r => r.id !== requestId);
+    await saveRequests(requests);
+    res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
+});
+
+// 6-12. 操作ログ消去
+app.post('/api/admin/logs/clear', async (req, res) => {
+    if (!checkAdmin(req, res)) return;
+    await saveJsonFile('system/admin_log.json', []);
+    res.json({ message: '操作ログを消去しました' });
 });
 
 // 7. 実データ配信（アップロード時に指定された表示/ダウンロード設定に従う）
