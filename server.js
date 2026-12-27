@@ -130,6 +130,11 @@ app.get('/admin', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
+// Renderスリープ防止用の超軽量エンドポイント（Supabaseにはアクセスしない）
+app.get('/ping', (req, res) => {
+    res.send('ok');
+});
+
 // 0. サーバーのアップロード受付状態・容量確認API
 app.get('/api/status', async (req, res) => {
     try {
