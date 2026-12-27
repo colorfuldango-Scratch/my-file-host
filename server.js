@@ -75,6 +75,31 @@ async function getBucketUsageBytes() {
     return totalBytes;
 }
 
+// ルート直下のアップロード済みファイル一覧を取得
+async function listRootFiles() {
+    const files = [];
+    let offset = 0;
+    const limit = 1000;
+
+    while (true) {
+        const { data, error } = await supabase.storage
+            .from(BUCKET_NAME)
+            .list('', { limit, offset, sortBy: { column: 'created_at', order: 'desc' } });
+
+        if (error || !data || data.length === 0) break;
+
+        for (const item of data) {
+            // フォルダ（meta, system 等）は除外し、実ファイルのみ取得
+            if (item.metadata && typeof item.metadata.size === 'number' && item.name !== '.emptyFolderPlaceholder') {
+                files.push(item);
+            }
+        }
+        if (data.length < limit) break;
+        offset += limit;
+    }
+    return files;
+}
+
 async function saveMeta(filename, meta) {
     const metaBuffer = Buffer.from(JSON.stringify(meta), 'utf-8');
     await supabase.storage
@@ -90,8 +115,12 @@ async function getMeta(filename) {
         .from(BUCKET_NAME)
         .download(`meta/${filename}.json`);
     if (error || !data) return null;
-    const text = await data.text();
-    return JSON.parse(text);
+    try {
+        const text = await data.text();
+        return JSON.parse(text);
+    } catch (e) {
+        return null;
+    }
 }
 
 async function deleteFileAndMeta(filename) {
@@ -103,8 +132,12 @@ async function getRequests() {
         .from(BUCKET_NAME)
         .download('system/delete_requests.json');
     if (error || !data) return [];
-    const text = await data.text();
-    return JSON.parse(text);
+    try {
+        const text = await data.text();
+        return JSON.parse(text);
+    } catch (e) {
+        return [];
+    }
 }
 
 async function saveRequests(requests) {
@@ -250,6 +283,10 @@ app.post('/api/delete', async (req, res) => {
             return res.status(404).json({ error: '指定されたファイルが見つかりません' });
         }
 
+        if (!meta.deleteCodeHash) {
+            return res.status(403).json({ error: 'このファイルの削除コードは無効化されています' });
+        }
+
         if (hashText(deleteCode.trim()) !== meta.deleteCodeHash) {
             return res.status(403).json({ error: '削除コードが間違っています' });
         }
@@ -304,6 +341,9 @@ app.post('/api/manage/info', async (req, res) => {
         if (!meta) {
             return res.status(404).json({ error: 'ファイルが見つかりません' });
         }
+        if (!meta.ownerPasswordHash) {
+            return res.status(403).json({ error: 'このファイルの公開者専用パスワードは無効化されています' });
+        }
         if (hashText(ownerPassword.trim()) !== meta.ownerPasswordHash) {
             return res.status(403).json({ error: '公開者専用パスワードが違います' });
         }
@@ -327,6 +367,9 @@ app.post('/api/manage/update', upload.single('file'), async (req, res) => {
         const meta = await getMeta(filename);
 
         if (!meta) return res.status(404).json({ error: 'ファイルが見つかりません' });
+        if (!meta.ownerPasswordHash) {
+            return res.status(403).json({ error: 'このファイルの公開者専用パスワードは無効化されています' });
+        }
         if (hashText(ownerPassword.trim()) !== meta.ownerPasswordHash) {
             return res.status(403).json({ error: 'パスワードが違います' });
         }
@@ -387,6 +430,116 @@ app.post('/api/admin/action', async (req, res) => {
     requests = requests.filter(r => r.id !== requestId);
     await saveRequests(requests);
     res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
+});
+
+// 6-2. 管理者用：全ファイル一覧取得API
+app.post('/api/admin/files', async (req, res) => {
+    if (req.body.adminPassword !== ADMIN_PASSWORD) {
+        return res.status(403).json({ error: '管理者パスワードが違います' });
+    }
+    try {
+        const rawFiles = await listRootFiles();
+        const fileList = await Promise.all(
+            rawFiles.map(async (item) => {
+                const meta = await getMeta(item.name);
+                return {
+                    filename: item.name,
+                    originalName: meta ? meta.originalName : item.name,
+                    size: item.metadata ? item.metadata.size : 0,
+                    mimeType: meta ? meta.mimeType : (item.metadata ? item.metadata.mimetype : ''),
+                    displayMode: meta ? (meta.displayMode || 'inline') : 'inline',
+                    createdAt: meta && meta.createdAt ? meta.createdAt : (item.created_at ? new Date(item.created_at).getTime() : null),
+                    expiresAt: meta ? meta.expiresAt : null,
+                    hasMeta: Boolean(meta),
+                    hasDeleteCode: Boolean(meta && meta.deleteCodeHash),
+                    hasOwnerPassword: Boolean(meta && meta.ownerPasswordHash)
+                };
+            })
+        );
+        res.json({ files: fileList });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'ファイル一覧の取得に失敗しました' });
+    }
+});
+
+// 6-3. 管理者用：ファイル強制削除API
+app.post('/api/admin/files/delete', async (req, res) => {
+    const { adminPassword, filename } = req.body;
+    if (adminPassword !== ADMIN_PASSWORD) {
+        return res.status(403).json({ error: '管理者パスワードが違います' });
+    }
+    if (!filename) {
+        return res.status(400).json({ error: 'ファイル名が指定されていません' });
+    }
+    try {
+        const safeName = path.basename(filename);
+        await deleteFileAndMeta(safeName);
+
+        // 該当ファイルの削除申請が残っていれば一緒に整理
+        let requests = await getRequests();
+        const filtered = requests.filter(r => r.filename !== safeName);
+        if (filtered.length !== requests.length) {
+            await saveRequests(filtered);
+        }
+
+        res.json({ message: 'ファイルを完全に削除しました' });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'ファイルの削除に失敗しました' });
+    }
+});
+
+// 6-4. 管理者用：削除コード・公開者専用パスワードの編集／削除（無効化）API
+app.post('/api/admin/files/codes', async (req, res) => {
+    const { adminPassword, filename, target, mode, newValue } = req.body;
+    if (adminPassword !== ADMIN_PASSWORD) {
+        return res.status(403).json({ error: '管理者パスワードが違います' });
+    }
+    if (!filename || !['deleteCode', 'ownerPassword'].includes(target) || !['set', 'clear'].includes(mode)) {
+        return res.status(400).json({ error: 'リクエスト内容が正しくありません' });
+    }
+    try {
+        const safeName = path.basename(filename);
+        const meta = await getMeta(safeName);
+        if (!meta) {
+            return res.status(404).json({ error: 'メタデータが見つかりません（古いファイルや手動アップロードファイルの可能性があります）' });
+        }
+
+        if (mode === 'set') {
+            const trimmed = String(newValue || '').trim();
+            if (!trimmed) {
+                return res.status(400).json({ error: '新しいコード・パスワードを入力してください' });
+            }
+            const hashed = hashText(trimmed);
+            if (target === 'deleteCode') {
+                meta.deleteCodeHash = hashed;
+            } else {
+                meta.ownerPasswordHash = hashed;
+            }
+            await saveMeta(safeName, meta);
+            return res.json({
+                message: target === 'deleteCode'
+                    ? '削除コードを更新しました'
+                    : '公開者専用パスワードを更新しました'
+            });
+        } else {
+            if (target === 'deleteCode') {
+                meta.deleteCodeHash = null;
+            } else {
+                meta.ownerPasswordHash = null;
+            }
+            await saveMeta(safeName, meta);
+            return res.json({
+                message: target === 'deleteCode'
+                    ? '削除コードを削除（無効化）しました'
+                    : '公開者専用パスワードを削除（無効化）しました'
+            });
+        }
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ error: 'コードの更新に失敗しました' });
+    }
 });
 
 // 7. 実データ配信（アップロード時に指定された表示/ダウンロード設定に従う）
