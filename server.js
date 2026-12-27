@@ -89,7 +89,6 @@ async function listRootFiles() {
         if (error || !data || data.length === 0) break;
 
         for (const item of data) {
-            // フォルダ（meta, system 等）は除外し、実ファイルのみ取得
             if (item.metadata && typeof item.metadata.size === 'number' && item.name !== '.emptyFolderPlaceholder') {
                 files.push(item);
             }
@@ -432,7 +431,7 @@ app.post('/api/admin/action', async (req, res) => {
     res.json({ message: action === 'approve' ? 'ファイルを削除し申請を完了しました' : '申請を却下しました' });
 });
 
-// 6-2. 管理者用：全ファイル一覧取得API
+// 6-2. 管理者用：全ファイル一覧取得API（ハッシュ値付き）
 app.post('/api/admin/files', async (req, res) => {
     if (req.body.adminPassword !== ADMIN_PASSWORD) {
         return res.status(403).json({ error: '管理者パスワードが違います' });
@@ -452,7 +451,9 @@ app.post('/api/admin/files', async (req, res) => {
                     expiresAt: meta ? meta.expiresAt : null,
                     hasMeta: Boolean(meta),
                     hasDeleteCode: Boolean(meta && meta.deleteCodeHash),
-                    hasOwnerPassword: Boolean(meta && meta.ownerPasswordHash)
+                    hasOwnerPassword: Boolean(meta && meta.ownerPasswordHash),
+                    deleteCodeHash: meta && meta.deleteCodeHash ? meta.deleteCodeHash : null,
+                    ownerPasswordHash: meta && meta.ownerPasswordHash ? meta.ownerPasswordHash : null
                 };
             })
         );
@@ -476,7 +477,6 @@ app.post('/api/admin/files/delete', async (req, res) => {
         const safeName = path.basename(filename);
         await deleteFileAndMeta(safeName);
 
-        // 該当ファイルの削除申請が残っていれば一緒に整理
         let requests = await getRequests();
         const filtered = requests.filter(r => r.filename !== safeName);
         if (filtered.length !== requests.length) {
