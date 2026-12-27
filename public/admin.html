@@ -3,33 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>管理者ページ - FileShare</title>
+    <title>管理者ダッシュボード - FileShare</title>
     <style>
         * { box-sizing: border-box; }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: #f1f5f9; margin: 0; padding: 24px 16px; color: #1e293b;
+            background: #f1f5f9; margin: 0; padding: 20px 16px 40px; color: #1e293b;
         }
-        .container { max-width: 960px; margin: 0 auto; }
+        .container { max-width: 1040px; margin: 0 auto; }
         .top-bar {
             display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+            margin-bottom: 18px; flex-wrap: wrap; gap: 10px;
         }
         h1 { margin: 0; font-size: 22px; color: #0f172a; }
+        .top-links { display: flex; gap: 12px; align-items: center; }
         .back-link { color: #4f46e5; text-decoration: none; font-size: 13px; font-weight: bold; }
         .card {
-            background: #fff; border-radius: 16px; padding: 24px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.06); margin-bottom: 20px;
+            background: #fff; border-radius: 16px; padding: 20px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06); margin-bottom: 16px;
         }
-        .login-box { max-width: 380px; margin: 60px auto; text-align: center; }
-        input[type="password"], input[type="text"] {
-            width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1;
-            border-radius: 8px; font-size: 14px; margin-bottom: 12px;
+        .login-box { max-width: 380px; margin: 60px auto; text-align: center; padding: 28px 24px; }
+        input[type="password"], input[type="text"], input[type="number"], select {
+            padding: 9px 11px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; background: #fff;
         }
+        .full-input { width: 100%; margin-bottom: 12px; padding: 11px 12px; font-size: 14px; }
         .btn {
-            padding: 9px 14px; border: none; border-radius: 8px; font-size: 13px;
-            font-weight: bold; cursor: pointer; text-decoration: none; display: inline-block;
+            padding: 8px 14px; border: none; border-radius: 8px; font-size: 13px;
+            font-weight: bold; cursor: pointer; text-decoration: none; display: inline-flex;
+            align-items: center; gap: 4px; transition: 0.15s;
         }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
         .btn-primary { background: #4f46e5; color: #fff; }
         .btn-primary:hover { background: #4338ca; }
         .btn-secondary { background: #e2e8f0; color: #0f172a; }
@@ -38,134 +41,325 @@
         .btn-danger:hover { background: #b91c1c; }
         .btn-warn { background: #f59e0b; color: #fff; }
         .btn-warn:hover { background: #d97706; }
+        .btn-success { background: #059669; color: #fff; }
+        .btn-success:hover { background: #047857; }
         .btn-sm { padding: 6px 10px; font-size: 12px; }
-        .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+
+        /* 統計グリッド */
+        .stats-grid {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px; margin-bottom: 14px;
+        }
+        .stat-box {
+            background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;
+        }
+        .stat-label { font-size: 11px; color: #64748b; font-weight: bold; margin-bottom: 4px; }
+        .stat-val { font-size: 20px; font-weight: 800; color: #0f172a; }
+        .progress-bg { width: 100%; height: 8px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-top: 8px; }
+        .progress-bar { height: 100%; background: #4f46e5; transition: 0.3s; }
+        .quick-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+        .quick-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+        /* タブ */
+        .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
         .tab-btn {
-            padding: 10px 18px; border: none; border-radius: 99px; font-size: 13px;
+            padding: 9px 15px; border: none; border-radius: 99px; font-size: 13px;
             font-weight: bold; cursor: pointer; background: #e2e8f0; color: #334155;
         }
         .tab-btn.active { background: #4f46e5; color: #fff; }
-        .summary-row {
-            display: flex; justify-content: space-between; align-items: center;
-            margin-bottom: 14px; font-size: 13px; color: #475569; flex-wrap: wrap; gap: 8px;
+
+        /* フィルター・一括操作バー */
+        .toolbar {
+            display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+            margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;
         }
+        .toolbar input[type="text"] { flex: 1; min-width: 180px; }
+        .bulk-bar {
+            display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+            background: #eef2ff; padding: 10px 12px; border-radius: 10px; margin-bottom: 12px;
+            font-size: 13px;
+        }
+
+        /* ファイルカード */
         .file-item {
-            border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;
-            margin-bottom: 12px; background: #f8fafc;
+            border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px;
+            margin-bottom: 10px; background: #f8fafc;
         }
+        .file-item.expired { border-color: #fecaca; background: #fef2f2; }
         .file-header {
             display: flex; justify-content: space-between; align-items: flex-start;
-            gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+            gap: 10px; flex-wrap: wrap; margin-bottom: 6px;
         }
-        .file-title { font-weight: bold; font-size: 15px; color: #0f172a; word-break: break-all; }
-        .file-sub { font-size: 12px; color: #64748b; line-height: 1.6; margin-bottom: 10px; word-break: break-all; }
-        .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+        .file-title-wrap { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
+        .file-title { font-weight: bold; font-size: 14px; color: #0f172a; word-break: break-all; }
+        .file-sub { font-size: 12px; color: #64748b; line-height: 1.6; margin-bottom: 8px; word-break: break-all; }
+        .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
         .badge {
-            display: inline-block; padding: 3px 8px; border-radius: 6px;
-            font-size: 11px; font-weight: bold;
+            display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: bold;
         }
         .badge-ok { background: #dcfce7; color: #166534; }
         .badge-off { background: #fee2e2; color: #991b1b; }
         .badge-info { background: #e0e7ff; color: #3730a3; }
-        .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-        .empty { text-align: center; padding: 32px 16px; color: #64748b; font-size: 14px; }
+        .badge-warn { background: #fef3c7; color: #92400e; }
+        .hash-box {
+            background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px;
+            padding: 8px 10px; margin-bottom: 10px; font-size: 11px;
+        }
+        .hash-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
+        .hash-row:last-child { margin-bottom: 0; }
+        .hash-label { font-weight: bold; color: #3730a3; min-width: 106px; }
+        .hash-value {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            color: #1e293b; background: #fff; padding: 3px 7px; border-radius: 6px;
+            border: 1px solid #cbd5e1; word-break: break-all; flex: 1; min-width: 180px;
+        }
+        .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .empty { text-align: center; padding: 28px 16px; color: #64748b; font-size: 13px; }
+        .log-item {
+            display: flex; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #e2e8f0;
+            font-size: 12px; flex-wrap: wrap;
+        }
+        .log-time { color: #64748b; font-family: ui-monospace, monospace; min-width: 145px; }
+        .log-action { font-weight: bold; color: #0f172a; min-width: 130px; }
+        .log-detail { color: #475569; word-break: break-all; flex: 1; }
+        .json-pre {
+            background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10px;
+            font-size: 12px; overflow: auto; max-height: 400px; white-space: pre-wrap; word-break: break-all;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
 
         /* モーダル */
         .modal-bg {
-            display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.5);
+            display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55);
             align-items: center; justify-content: center; padding: 16px; z-index: 100;
         }
         .modal {
-            background: #fff; border-radius: 16px; max-width: 440px; width: 100%;
-            padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+            background: #fff; border-radius: 16px; max-width: 500px; width: 100%;
+            padding: 22px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); max-height: 92vh; overflow-y: auto;
         }
-        .modal h2 { margin: 0 0 8px; font-size: 18px; }
-        .modal-section {
-            border-top: 1px solid #e2e8f0; padding-top: 14px; margin-top: 14px;
+        .modal h2 { margin: 0 0 6px; font-size: 17px; }
+        .modal-section { border-top: 1px solid #e2e8f0; padding-top: 12px; margin-top: 12px; }
+        .modal-label { font-size: 12px; font-weight: bold; color: #334155; margin-bottom: 5px; display: block; }
+        .modal-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+        .modal-row input { flex: 1; min-width: 150px; }
+        .generated-box {
+            display: none; margin-top: 8px; padding: 10px; background: #dcfce7;
+            border: 1px solid #86efac; border-radius: 8px; font-size: 12px; color: #166534;
         }
-        .modal-label { font-size: 13px; font-weight: bold; color: #334155; margin-bottom: 6px; display: block; }
-        .modal-row { display: flex; gap: 8px; align-items: center; }
-        .modal-row input { margin-bottom: 0; flex: 1; }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="top-bar">
-            <h1>🛡️ 管理者ページ</h1>
-            <a href="/" class="back-link">← トップページへ戻る</a>
+            <h1>🛡️ 管理者ダッシュボード</h1>
+            <div class="top-links">
+                <a href="/" class="back-link">← アップロード画面へ</a>
+                <button class="btn btn-secondary btn-sm" id="logoutBtn" style="display:none;" onclick="logout()">ログアウト</button>
+            </div>
         </div>
 
         <!-- ログイン画面 -->
         <div class="card login-box" id="loginCard">
             <h2 style="margin-top:0; font-size:18px;">管理者ログイン</h2>
-            <p style="font-size:13px; color:#64748b;">管理者パスワードを入力してください</p>
-            <input type="password" id="adminPassInput" placeholder="管理者パスワード" onkeydown="if(event.key==='Enter') login()">
-            <button class="btn btn-primary" style="width:100%; padding:12px;" onclick="login()">ログイン</button>
+            <p style="font-size:13px; color:#64748b; margin-bottom:16px;">管理者パスワードを入力してください</p>
+            <input type="password" class="full-input" id="adminPassInput" placeholder="管理者パスワード" onkeydown="if(event.key==='Enter') login()">
+            <button class="btn btn-primary" style="width:100%; justify-content:center; padding:12px;" onclick="login()">ログイン</button>
         </div>
 
         <!-- 管理画面本体 -->
         <div id="adminPanel" style="display:none;">
-            <div class="tabs">
-                <button class="tab-btn active" id="tabFilesBtn" onclick="switchTab('files')">📁 保存ファイル管理</button>
-                <button class="tab-btn" id="tabReqBtn" onclick="switchTab('requests')">📩 削除申請一覧</button>
+            <!-- 統計＆クイック操作カード -->
+            <div class="card">
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">使用容量</div>
+                        <div class="stat-val" id="statStorage">0 MB</div>
+                        <div class="progress-bg"><div class="progress-bar" id="storageBar" style="width:0%"></div></div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">保存ファイル数</div>
+                        <div class="stat-val" id="statFiles">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">期限切れ</div>
+                        <div class="stat-val" id="statExpired" style="color:#dc2626;">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">不整合（孤立meta / meta無）</div>
+                        <div class="stat-val" id="statOrphan" style="color:#d97706;">0 / 0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">未処理の削除申請</div>
+                        <div class="stat-val" id="statRequests" style="color:#4f46e5;">0</div>
+                    </div>
+                </div>
+                <div class="quick-bar">
+                    <div class="quick-group">
+                        <button class="btn btn-sm btn-danger" id="pauseToggleBtn" onclick="toggleManualPause()">⏸ 新規アップロードを緊急停止</button>
+                        <button class="btn btn-sm btn-warn" onclick="cleanupExpired()">🧹 期限切れ一括削除</button>
+                        <button class="btn btn-sm btn-secondary" onclick="cleanupOrphans()">🗂 孤立metaを整理</button>
+                    </div>
+                    <button class="btn btn-sm btn-primary" onclick="loadOverview()">🔄 すべて再読み込み</button>
+                </div>
             </div>
 
-            <!-- 保存ファイル一覧 -->
+            <!-- タブ -->
+            <div class="tabs">
+                <button class="tab-btn active" id="tabFilesBtn" onclick="switchTab('files')">📁 全ファイル管理</button>
+                <button class="tab-btn" id="tabHashBtn" onclick="switchTab('hash')">🔍 ハッシュ値で検索</button>
+                <button class="tab-btn" id="tabStorageBtn" onclick="switchTab('storage')">🗄️ meta / system 閲覧</button>
+                <button class="tab-btn" id="tabReqBtn" onclick="switchTab('requests')">📩 削除申請</button>
+                <button class="tab-btn" id="tabLogBtn" onclick="switchTab('logs')">📜 操作ログ</button>
+            </div>
+
+            <!-- ① 全ファイル管理 -->
             <div class="card" id="filesSection">
-                <div class="summary-row">
-                    <span id="filesSummary">読み込み中...</span>
-                    <button class="btn btn-secondary btn-sm" onclick="loadFiles()">🔄 再読み込み</button>
+                <div class="toolbar">
+                    <input type="text" id="fileSearchInput" placeholder="ファイル名・保存IDで検索..." oninput="renderFiles()">
+                    <select id="fileFilterSelect" onchange="renderFiles()">
+                        <option value="all">絞り込み: すべて</option>
+                        <option value="expired">期限切れのみ</option>
+                        <option value="noMeta">メタデータなしのみ</option>
+                        <option value="codeOff">コード無効化済みあり</option>
+                        <option value="download">ダウンロード専用のみ</option>
+                        <option value="inline">ブラウザ表示のみ</option>
+                    </select>
+                    <select id="fileSortSelect" onchange="renderFiles()">
+                        <option value="newest">新しい順</option>
+                        <option value="oldest">古い順</option>
+                        <option value="sizeDesc">容量が大きい順</option>
+                        <option value="expireAsc">期限が近い順</option>
+                    </select>
                 </div>
+
+                <div class="bulk-bar">
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:bold;">
+                        <input type="checkbox" id="selectAllChk" onchange="toggleSelectAll(this.checked)"> 表示中を全選択
+                    </label>
+                    <span id="selectedCountLabel">選択中: 0 件</span>
+                    <button class="btn btn-danger btn-sm" id="bulkDeleteBtn" disabled onclick="bulkDelete()">🗑️ 選択したファイルを一括削除</button>
+                </div>
+
                 <div id="filesList"></div>
             </div>
 
-            <!-- 削除申請一覧 -->
-            <div class="card" id="requestsSection" style="display:none;">
-                <div class="summary-row">
-                    <span id="reqSummary">読み込み中...</span>
-                    <button class="btn btn-secondary btn-sm" onclick="loadRequests()">🔄 再読み込み</button>
+            <!-- ② ハッシュ値で検索 -->
+            <div class="card" id="hashSection" style="display:none;">
+                <h2 style="margin:0 0 8px; font-size:16px;">ハッシュ化されたコードで検索・操作</h2>
+                <p style="font-size:12px; color:#64748b; margin:0 0 12px;">
+                    「削除コードHash」または「公開者PW Hash」を貼り付けると、対象ファイルを特定して閲覧・コード変更・無効化・完全削除ができます。
+                </p>
+                <div class="toolbar" style="border-bottom:none; padding-bottom:0;">
+                    <input type="text" id="hashSearchInput" placeholder="64文字のハッシュ値を貼り付け..." onkeydown="if(event.key==='Enter') searchByHash()" style="font-family:ui-monospace, monospace;">
+                    <button class="btn btn-primary" onclick="searchByHash()">検索</button>
+                    <button class="btn btn-secondary" onclick="clearHashSearch()">クリア</button>
                 </div>
+                <div id="hashSearchResult"><div class="empty">ハッシュ値を入力して「検索」を押してください</div></div>
+            </div>
+
+            <!-- ③ meta / system 閲覧 -->
+            <div class="card" id="storageSection" style="display:none;">
+                <h2 style="margin:0 0 6px; font-size:16px;">Supabase 内部ファイル閲覧（meta / system）</h2>
+                <p style="font-size:12px; color:#64748b; margin:0 0 14px;">
+                    メタデータ（<code>meta/*.json</code>）やシステムファイル（<code>system/*.json</code>）の中身確認・直接削除ができます。
+                </p>
+                <h3 style="font-size:14px; margin:12px 0 8px;">system フォルダ</h3>
+                <div id="systemStorageList"></div>
+                <h3 style="font-size:14px; margin:18px 0 8px;">meta フォルダ</h3>
+                <div id="metaStorageList"></div>
+            </div>
+
+            <!-- ④ 削除申請 -->
+            <div class="card" id="requestsSection" style="display:none;">
                 <div id="requestsList"></div>
+            </div>
+
+            <!-- ⑤ 操作ログ -->
+            <div class="card" id="logsSection" style="display:none;">
+                <div class="toolbar" style="justify-content:space-between;">
+                    <span style="font-size:13px; color:#475569; font-weight:bold;">直近の管理操作履歴（最大50件）</span>
+                    <button class="btn btn-secondary btn-sm" onclick="clearLogs()">ログを消去</button>
+                </div>
+                <div id="logsList"></div>
             </div>
         </div>
     </div>
 
-    <!-- コード編集・削除モーダル -->
-    <div class="modal-bg" id="codeModal">
+    <!-- コード＆ファイル設定編集モーダル -->
+    <div class="modal-bg" id="editModal">
         <div class="modal">
-            <h2>🔑 コードの編集・削除</h2>
+            <h2>⚙️ ファイル設定・コードの編集</h2>
             <div id="modalFileName" style="font-size:12px; color:#64748b; word-break:break-all;"></div>
-            <div style="font-size:11px; color:#92400e; background:#fffbeb; padding:8px 10px; border-radius:8px; margin-top:8px;">
-                ※ 元のコードはハッシュ化されているため確認できません。新しいコードで上書きするか、削除（無効化）できます。
+
+            <!-- ファイル設定 -->
+            <div class="modal-section">
+                <label class="modal-label">表示ファイル名（元のファイル名）</label>
+                <input type="text" id="editOriginalName" style="width:100%; margin-bottom:8px;">
+
+                <label class="modal-label">公開形式</label>
+                <select id="editDisplayMode" style="width:100%; margin-bottom:8px;">
+                    <option value="inline">そのままブラウザで表示する</option>
+                    <option value="download">表示せずにダウンロードさせる</option>
+                </select>
+
+                <label class="modal-label">有効期限の変更</label>
+                <div class="modal-row" style="margin-bottom:8px;">
+                    <select id="editExpireType" onchange="toggleEditExpireDays()">
+                        <option value="keep">現在のまま変更しない</option>
+                        <option value="days">今から日数指定し直す</option>
+                        <option value="unlimited">無期限にする</option>
+                    </select>
+                    <input type="number" id="editExpireDays" value="7" min="1" max="3650" style="display:none; max-width:90px;">
+                    <button class="btn btn-success btn-sm" onclick="saveMetaEdit()">設定を保存</button>
+                </div>
             </div>
 
+            <!-- 削除コード -->
             <div class="modal-section">
                 <label class="modal-label">削除コード（/delete 用）</label>
                 <div class="modal-row">
                     <input type="text" id="newDeleteCodeInput" placeholder="新しい削除コード">
                     <button class="btn btn-primary btn-sm" onclick="updateCode('deleteCode', 'set')">変更</button>
+                    <button class="btn btn-warn btn-sm" onclick="updateCode('deleteCode', 'random')">🎲 再発行</button>
                 </div>
-                <button class="btn btn-danger btn-sm" style="margin-top:8px; width:100%;" onclick="updateCode('deleteCode', 'clear')">削除コードを無効化（削除）</button>
+                <button class="btn btn-danger btn-sm" style="margin-top:6px; width:100%; justify-content:center;" onclick="updateCode('deleteCode', 'clear')">削除コードを無効化（削除）</button>
+                <div class="generated-box" id="genDeleteBox"></div>
             </div>
 
+            <!-- 公開者PW -->
             <div class="modal-section">
                 <label class="modal-label">公開者専用パスワード（/manage 用）</label>
                 <div class="modal-row">
                     <input type="text" id="newOwnerPassInput" placeholder="新しい公開者専用パスワード">
                     <button class="btn btn-primary btn-sm" onclick="updateCode('ownerPassword', 'set')">変更</button>
+                    <button class="btn btn-warn btn-sm" onclick="updateCode('ownerPassword', 'random')">🎲 再発行</button>
                 </div>
-                <button class="btn btn-danger btn-sm" style="margin-top:8px; width:100%;" onclick="updateCode('ownerPassword', 'clear')">公開者専用パスワードを無効化（削除）</button>
+                <button class="btn btn-danger btn-sm" style="margin-top:6px; width:100%; justify-content:center;" onclick="updateCode('ownerPassword', 'clear')">公開者専用パスワードを無効化（削除）</button>
+                <div class="generated-box" id="genOwnerBox"></div>
             </div>
 
             <div class="modal-section" style="text-align:right;">
-                <button class="btn btn-secondary" onclick="closeCodeModal()">閉じる</button>
+                <button class="btn btn-secondary" onclick="closeEditModal()">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JSONプレビューモーダル -->
+    <div class="modal-bg" id="jsonModal">
+        <div class="modal" style="max-width:640px;">
+            <h2 id="jsonModalTitle">ファイルプレビュー</h2>
+            <pre class="json-pre" id="jsonModalContent"></pre>
+            <div style="text-align:right; margin-top:12px;">
+                <button class="btn btn-secondary" onclick="document.getElementById('jsonModal').style.display='none'">閉じる</button>
             </div>
         </div>
     </div>
 
     <script>
         let adminPassword = '';
-        let currentEditFilename = '';
+        let overviewData = null;
+        let selectedSet = new Set();
+        let currentEditFile = null;
 
         function escapeHtml(str) {
             return String(str || '')
@@ -188,172 +382,439 @@
             return new Date(ms).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
         }
 
+        function copyText(text, btn) {
+            navigator.clipboard.writeText(text).then(() => {
+                const orig = btn.textContent;
+                btn.textContent = '済!';
+                setTimeout(() => btn.textContent = orig, 1200);
+            });
+        }
+
+        async function apiPost(url, body = {}) {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ adminPassword, ...body })
+            });
+            const data = await res.json();
+            return { ok: res.ok, data };
+        }
+
         async function login() {
             const pass = document.getElementById('adminPassInput').value.trim();
             if (!pass) return alert('パスワードを入力してください');
-
-            const res = await fetch('/api/admin/files', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ adminPassword: pass })
-            });
-            const data = await res.json();
-            if (!res.ok) {
+            adminPassword = pass;
+            const { ok, data } = await apiPost('/api/admin/overview');
+            if (!ok) {
+                adminPassword = '';
                 return alert(data.error || 'ログインに失敗しました');
             }
-
-            adminPassword = pass;
             document.getElementById('loginCard').style.display = 'none';
             document.getElementById('adminPanel').style.display = 'block';
-            renderFiles(data.files || []);
-            loadRequests();
+            document.getElementById('logoutBtn').style.display = 'inline-flex';
+            applyOverview(data);
+        }
+
+        function logout() {
+            adminPassword = '';
+            overviewData = null;
+            selectedSet.clear();
+            document.getElementById('adminPassInput').value = '';
+            document.getElementById('adminPanel').style.display = 'none';
+            document.getElementById('logoutBtn').style.display = 'none';
+            document.getElementById('loginCard').style.display = 'block';
+        }
+
+        async function loadOverview() {
+            const { ok, data } = await apiPost('/api/admin/overview');
+            if (!ok) return alert(data.error || '再読み込みに失敗しました');
+            applyOverview(data);
+        }
+
+        function applyOverview(data) {
+            overviewData = data;
+            const s = data.stats;
+            const pct = Math.min(100, (parseFloat(s.usedMB) / s.maxMB) * 100);
+            document.getElementById('statStorage').textContent = `${s.usedMB} / ${s.maxMB} MB`;
+            const bar = document.getElementById('storageBar');
+            bar.style.width = `${pct}%`;
+            bar.style.background = pct >= 90 ? '#dc2626' : (pct >= 70 ? '#f59e0b' : '#4f46e5');
+
+            document.getElementById('statFiles').textContent = `${s.fileCount} 件`;
+            document.getElementById('statExpired').textContent = `${s.expiredCount} 件`;
+            document.getElementById('statOrphan').textContent = `${s.orphanMetaCount} / ${s.noMetaCount}`;
+            document.getElementById('statRequests').textContent = `${s.pendingRequests} 件`;
+
+            const pauseBtn = document.getElementById('pauseToggleBtn');
+            if (s.manualPause) {
+                pauseBtn.textContent = '▶️ 手動停止を解除して受付再開';
+                pauseBtn.className = 'btn btn-sm btn-success';
+            } else {
+                pauseBtn.textContent = '⏸ 新規アップロードを緊急停止';
+                pauseBtn.className = 'btn btn-sm btn-danger';
+            }
+
+            // 存在しなくなった選択IDを掃除
+            const validNames = new Set((data.files || []).map(f => f.filename));
+            selectedSet = new Set([...selectedSet].filter(n => validNames.has(n)));
+
+            renderFiles();
+            renderStorageLists();
+            renderRequests();
+            renderLogs();
+            if (document.getElementById('hashSearchInput').value.trim()) searchByHash();
         }
 
         function switchTab(tab) {
-            const isFiles = tab === 'files';
-            document.getElementById('filesSection').style.display = isFiles ? 'block' : 'none';
-            document.getElementById('requestsSection').style.display = isFiles ? 'none' : 'block';
-            document.getElementById('tabFilesBtn').classList.toggle('active', isFiles);
-            document.getElementById('tabReqBtn').classList.toggle('active', !isFiles);
-        }
-
-        async function loadFiles() {
-            document.getElementById('filesList').innerHTML = '<div class="empty">読み込み中...</div>';
-            const res = await fetch('/api/admin/files', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ adminPassword })
+            const map = {
+                files: ['filesSection', 'tabFilesBtn'],
+                hash: ['hashSection', 'tabHashBtn'],
+                storage: ['storageSection', 'tabStorageBtn'],
+                requests: ['requestsSection', 'tabReqBtn'],
+                logs: ['logsSection', 'tabLogBtn']
+            };
+            Object.entries(map).forEach(([k, [secId, btnId]]) => {
+                document.getElementById(secId).style.display = k === tab ? 'block' : 'none';
+                document.getElementById(btnId).classList.toggle('active', k === tab);
             });
-            const data = await res.json();
-            if (!res.ok) return alert(data.error || '取得に失敗しました');
-            renderFiles(data.files || []);
         }
 
-        function renderFiles(files) {
-            const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
-            document.getElementById('filesSummary').textContent = `合計 ${files.length} 件（${formatBytes(totalSize)}）`;
+        function getFilteredFiles() {
+            if (!overviewData) return [];
+            const q = document.getElementById('fileSearchInput').value.trim().toLowerCase();
+            const filter = document.getElementById('fileFilterSelect').value;
+            const sort = document.getElementById('fileSortSelect').value;
 
-            const listEl = document.getElementById('filesList');
-            if (files.length === 0) {
-                listEl.innerHTML = '<div class="empty">保存されているファイルはありません</div>';
+            let list = overviewData.files.filter(f => {
+                if (q && !f.originalName.toLowerCase().includes(q) && !f.filename.toLowerCase().includes(q)) {
+                    return false;
+                }
+                if (filter === 'expired') return f.isExpired;
+                if (filter === 'noMeta') return !f.hasMeta;
+                if (filter === 'codeOff') return f.hasMeta && (!f.hasDeleteCode || !f.hasOwnerPassword);
+                if (filter === 'download') return f.displayMode === 'download';
+                if (filter === 'inline') return f.displayMode !== 'download';
+                return true;
+            });
+
+            list.sort((a, b) => {
+                if (sort === 'oldest') return (a.createdAt || 0) - (b.createdAt || 0);
+                if (sort === 'sizeDesc') return (b.size || 0) - (a.size || 0);
+                if (sort === 'expireAsc') {
+                    const ea = a.expiresAt || Number.MAX_SAFE_INTEGER;
+                    const eb = b.expiresAt || Number.MAX_SAFE_INTEGER;
+                    return ea - eb;
+                }
+                return (b.createdAt || 0) - (a.createdAt || 0);
+            });
+
+            return list;
+        }
+
+        function buildFileCardHtml(f, opts = {}) {
+            const encoded = encodeURIComponent(f.filename);
+            const expireLabel = f.expiresAt ? formatDate(f.expiresAt) + ' まで' : '無期限';
+            const modeLabel = f.displayMode === 'download' ? 'ダウンロード専用' : 'ブラウザ表示';
+            const checked = selectedSet.has(f.filename) ? 'checked' : '';
+            const checkboxHtml = opts.showCheckbox
+                ? `<input type="checkbox" ${checked} onchange="toggleSelectFile('${escapeHtml(f.filename)}', this.checked)">`
+                : '';
+
+            const delBadge = f.hasMeta
+                ? (f.hasDeleteCode ? '<span class="badge badge-ok">削除コード: 有効</span>' : '<span class="badge badge-off">削除コード: 無効</span>')
+                : '<span class="badge badge-warn">メタデータなし</span>';
+            const ownerBadge = f.hasMeta
+                ? (f.hasOwnerPassword ? '<span class="badge badge-ok">公開者PW: 有効</span>' : '<span class="badge badge-off">公開者PW: 無効</span>')
+                : '';
+            const expBadge = f.isExpired ? '<span class="badge badge-off">期限切れ</span>' : '';
+            const matchBadge = opts.matchedType ? `<span class="badge badge-info">一致: ${escapeHtml(opts.matchedType)}</span>` : '';
+
+            const hashBox = f.hasMeta ? `
+                <div class="hash-box">
+                    <div class="hash-row">
+                        <span class="hash-label">削除コードHash:</span>
+                        ${f.deleteCodeHash
+                            ? `<span class="hash-value">${escapeHtml(f.deleteCodeHash)}</span>
+                               <button class="btn btn-secondary btn-sm" onclick="copyText('${escapeHtml(f.deleteCodeHash)}', this)">コピー</button>`
+                            : '<span style="color:#991b1b;">（無効化済み）</span>'}
+                    </div>
+                    <div class="hash-row">
+                        <span class="hash-label">公開者PW Hash:</span>
+                        ${f.ownerPasswordHash
+                            ? `<span class="hash-value">${escapeHtml(f.ownerPasswordHash)}</span>
+                               <button class="btn btn-secondary btn-sm" onclick="copyText('${escapeHtml(f.ownerPasswordHash)}', this)">コピー</button>`
+                            : '<span style="color:#991b1b;">（無効化済み）</span>'}
+                    </div>
+                </div>
+            ` : '';
+
+            return `
+                <div class="file-item ${f.isExpired ? 'expired' : ''}">
+                    <div class="file-header">
+                        <div class="file-title-wrap">
+                            ${checkboxHtml}
+                            <div class="file-title">${escapeHtml(f.originalName)}</div>
+                        </div>
+                        <div style="font-size:12px; color:#475569; font-weight:bold;">${formatBytes(f.size)}</div>
+                    </div>
+                    <div class="file-sub">
+                        保存ID: ${escapeHtml(f.filename)}<br>
+                        作成: ${formatDate(f.createdAt)} / 期限: ${expireLabel}
+                    </div>
+                    <div class="badges">
+                        ${matchBadge}
+                        ${expBadge}
+                        <span class="badge badge-info">${modeLabel}</span>
+                        ${delBadge}
+                        ${ownerBadge}
+                    </div>
+                    ${hashBox}
+                    <div class="actions">
+                        <a href="/files/${encoded}" target="_blank" class="btn btn-secondary btn-sm">共有ページ ↗</a>
+                        <a href="/raw/${encoded}" target="_blank" class="btn btn-secondary btn-sm">直接開く ↗</a>
+                        <button class="btn btn-warn btn-sm" onclick="openEditModal('${escapeHtml(f.filename)}')">⚙️ 設定・コード編集</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteFile('${escapeHtml(f.filename)}', '${escapeHtml(f.originalName)}')">🗑️ 完全削除</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderFiles() {
+            const list = getFilteredFiles();
+            const el = document.getElementById('filesList');
+            if (list.length === 0) {
+                el.innerHTML = '<div class="empty">該当するファイルはありません</div>';
+            } else {
+                el.innerHTML = list.map(f => buildFileCardHtml(f, { showCheckbox: true })).join('');
+            }
+            updateBulkUI(list);
+        }
+
+        function toggleSelectFile(filename, checked) {
+            if (checked) selectedSet.add(filename);
+            else selectedSet.delete(filename);
+            updateBulkUI(getFilteredFiles());
+        }
+
+        function toggleSelectAll(checked) {
+            const visible = getFilteredFiles();
+            visible.forEach(f => {
+                if (checked) selectedSet.add(f.filename);
+                else selectedSet.delete(f.filename);
+            });
+            renderFiles();
+        }
+
+        function updateBulkUI(visibleList) {
+            document.getElementById('selectedCountLabel').textContent = `選択中: ${selectedSet.size} 件`;
+            document.getElementById('bulkDeleteBtn').disabled = selectedSet.size === 0;
+            const allChk = document.getElementById('selectAllChk');
+            allChk.checked = visibleList.length > 0 && visibleList.every(f => selectedSet.has(f.filename));
+        }
+
+        async function bulkDelete() {
+            const filenames = [...selectedSet];
+            if (filenames.length === 0) return;
+            if (!confirm(`選択中の ${filenames.length} 件を完全に削除しますか？\nこの操作は取り消せません。`)) return;
+            const { ok, data } = await apiPost('/api/admin/files/bulk-delete', { filenames });
+            alert(data.message || data.error || '処理に失敗しました');
+            if (ok) {
+                selectedSet.clear();
+                loadOverview();
+            }
+        }
+
+        async function toggleManualPause() {
+            const nextState = !(overviewData && overviewData.stats.manualPause);
+            const msg = nextState
+                ? '新規アップロードを緊急停止しますか？（閲覧・削除は引き続き使えます）'
+                : '新規アップロードの受付を再開しますか？';
+            if (!confirm(msg)) return;
+            const { ok, data } = await apiPost('/api/admin/settings/pause', { manualPause: nextState });
+            alert(data.message || data.error || '失敗しました');
+            if (ok) loadOverview();
+        }
+
+        async function cleanupExpired() {
+            if (!confirm('期限切れになっているファイルをすべて削除しますか？')) return;
+            const { ok, data } = await apiPost('/api/admin/cleanup/expired');
+            alert(data.message || data.error || '失敗しました');
+            if (ok) loadOverview();
+        }
+
+        async function cleanupOrphans() {
+            if (!confirm('本体ファイルが存在しない孤立メタデータ（meta/*.json）をすべて削除しますか？')) return;
+            const { ok, data } = await apiPost('/api/admin/cleanup/orphans');
+            alert(data.message || data.error || '失敗しました');
+            if (ok) loadOverview();
+        }
+
+        function searchByHash() {
+            const q = document.getElementById('hashSearchInput').value.trim().toLowerCase();
+            const resultEl = document.getElementById('hashSearchResult');
+            if (!q) {
+                resultEl.innerHTML = '<div class="empty">ハッシュ値を入力して「検索」を押してください</div>';
                 return;
             }
-
-            listEl.innerHTML = files.map(f => {
-                const encoded = encodeURIComponent(f.filename);
-                const expireLabel = f.expiresAt ? formatDate(f.expiresAt) + ' まで' : '無期限';
-                const modeLabel = f.displayMode === 'download' ? 'ダウンロード専用' : 'ブラウザ表示';
-                const delBadge = f.hasMeta
-                    ? (f.hasDeleteCode ? '<span class="badge badge-ok">削除コード: 有効</span>' : '<span class="badge badge-off">削除コード: 無効</span>')
-                    : '<span class="badge badge-off">メタデータなし</span>';
-                const ownerBadge = f.hasMeta
-                    ? (f.hasOwnerPassword ? '<span class="badge badge-ok">公開者PW: 有効</span>' : '<span class="badge badge-off">公開者PW: 無効</span>')
-                    : '';
-
-                return `
-                    <div class="file-item">
-                        <div class="file-header">
-                            <div class="file-title">${escapeHtml(f.originalName)}</div>
-                            <div style="font-size:12px; color:#475569; font-weight:bold;">${formatBytes(f.size)}</div>
-                        </div>
-                        <div class="file-sub">
-                            保存ID: ${escapeHtml(f.filename)}<br>
-                            作成: ${formatDate(f.createdAt)} / 期限: ${expireLabel}
-                        </div>
-                        <div class="badges">
-                            <span class="badge badge-info">${modeLabel}</span>
-                            ${delBadge}
-                            ${ownerBadge}
-                        </div>
-                        <div class="actions">
-                            <a href="/files/${encoded}" target="_blank" class="btn btn-secondary btn-sm">共有ページ ↗</a>
-                            <a href="/raw/${encoded}" target="_blank" class="btn btn-secondary btn-sm">直接開く ↗</a>
-                            ${f.hasMeta ? `<button class="btn btn-warn btn-sm" onclick="openCodeModal('${escapeHtml(f.filename)}', '${escapeHtml(f.originalName)}')">🔑 コード編集・削除</button>` : ''}
-                            <button class="btn btn-danger btn-sm" onclick="deleteFile('${escapeHtml(f.filename)}', '${escapeHtml(f.originalName)}')">🗑️ 完全削除</button>
-                        </div>
-                    </div>
-                `;
-            }).join('');
+            const matches = [];
+            for (const f of (overviewData ? overviewData.files : [])) {
+                if (f.deleteCodeHash && f.deleteCodeHash.toLowerCase() === q) {
+                    matches.push({ f, type: '削除コードHash' });
+                } else if (f.ownerPasswordHash && f.ownerPasswordHash.toLowerCase() === q) {
+                    matches.push({ f, type: '公開者PW Hash' });
+                }
+            }
+            if (matches.length === 0) {
+                resultEl.innerHTML = '<div class="empty">一致するハッシュ値のファイルは見つかりませんでした</div>';
+                return;
+            }
+            resultEl.innerHTML = matches.map(m => buildFileCardHtml(m.f, { matchedType: m.type })).join('');
         }
 
-        function openCodeModal(filename, originalName) {
-            currentEditFilename = filename;
-            document.getElementById('modalFileName').textContent = `対象: ${originalName} (${filename})`;
+        function clearHashSearch() {
+            document.getElementById('hashSearchInput').value = '';
+            document.getElementById('hashSearchResult').innerHTML = '<div class="empty">ハッシュ値を入力して「検索」を押してください</div>';
+        }
+
+        function openEditModal(filename) {
+            const f = overviewData.files.find(x => x.filename === filename);
+            if (!f) return;
+            currentEditFile = f;
+            document.getElementById('modalFileName').textContent = `対象ID: ${f.filename}`;
+            document.getElementById('editOriginalName').value = f.originalName;
+            document.getElementById('editDisplayMode').value = f.displayMode === 'download' ? 'download' : 'inline';
+            document.getElementById('editExpireType').value = 'keep';
+            document.getElementById('editExpireDays').style.display = 'none';
             document.getElementById('newDeleteCodeInput').value = '';
             document.getElementById('newOwnerPassInput').value = '';
-            document.getElementById('codeModal').style.display = 'flex';
+            document.getElementById('genDeleteBox').style.display = 'none';
+            document.getElementById('genOwnerBox').style.display = 'none';
+            document.getElementById('editModal').style.display = 'flex';
         }
 
-        function closeCodeModal() {
-            document.getElementById('codeModal').style.display = 'none';
-            currentEditFilename = '';
+        function closeEditModal() {
+            document.getElementById('editModal').style.display = 'none';
+            currentEditFile = null;
+        }
+
+        function toggleEditExpireDays() {
+            const t = document.getElementById('editExpireType').value;
+            document.getElementById('editExpireDays').style.display = t === 'days' ? 'inline-block' : 'none';
+        }
+
+        async function saveMetaEdit() {
+            if (!currentEditFile) return;
+            const { ok, data } = await apiPost('/api/admin/files/edit-meta', {
+                filename: currentEditFile.filename,
+                originalName: document.getElementById('editOriginalName').value.trim(),
+                displayMode: document.getElementById('editDisplayMode').value,
+                expireType: document.getElementById('editExpireType').value,
+                expireDays: document.getElementById('editExpireDays').value
+            });
+            alert(data.message || data.error || '更新に失敗しました');
+            if (ok) loadOverview();
         }
 
         async function updateCode(target, mode) {
-            if (!currentEditFilename) return;
+            if (!currentEditFile) return;
             const inputId = target === 'deleteCode' ? 'newDeleteCodeInput' : 'newOwnerPassInput';
+            const boxId = target === 'deleteCode' ? 'genDeleteBox' : 'genOwnerBox';
             const newValue = document.getElementById(inputId).value.trim();
 
-            if (mode === 'set' && !newValue) {
-                return alert('新しいコード・パスワードを入力してください');
-            }
+            if (mode === 'set' && !newValue) return alert('新しいコード・パスワードを入力してください');
             if (mode === 'clear') {
                 const label = target === 'deleteCode' ? '削除コード' : '公開者専用パスワード';
                 if (!confirm(`${label}を削除（無効化）しますか？`)) return;
             }
 
-            const res = await fetch('/api/admin/files/codes', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    adminPassword,
-                    filename: currentEditFilename,
-                    target,
-                    mode,
-                    newValue
-                })
+            const { ok, data } = await apiPost('/api/admin/files/codes', {
+                filename: currentEditFile.filename,
+                target,
+                mode,
+                newValue
             });
-            const data = await res.json();
-            alert(data.message || data.error || '処理に失敗しました');
-            if (res.ok) {
-                document.getElementById(inputId).value = '';
-                loadFiles();
+            if (!ok) return alert(data.error || '更新に失敗しました');
+
+            const box = document.getElementById(boxId);
+            if (mode === 'random' && data.generatedCode) {
+                box.innerHTML = `再発行された新しい値（控えてください）: <strong>${escapeHtml(data.generatedCode)}</strong>
+                    <button class="btn btn-secondary btn-sm" style="margin-left:6px;" onclick="copyText('${escapeHtml(data.generatedCode)}', this)">コピー</button>`;
+                box.style.display = 'block';
+            } else {
+                box.style.display = 'none';
+                alert(data.message);
             }
+            document.getElementById(inputId).value = '';
+            loadOverview();
         }
 
         async function deleteFile(filename, originalName) {
             if (!confirm(`「${originalName}」を完全に削除しますか？\nこの操作は取り消せません。`)) return;
-            const res = await fetch('/api/admin/files/delete', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ adminPassword, filename })
-            });
-            const data = await res.json();
+            const { ok, data } = await apiPost('/api/admin/files/delete', { filename });
             alert(data.message || data.error || '削除に失敗しました');
-            if (res.ok) {
-                loadFiles();
-                loadRequests();
-            }
+            if (ok) loadOverview();
         }
 
-        async function loadRequests() {
-            const res = await fetch('/api/admin/requests', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ adminPassword })
-            });
-            const data = await res.json();
-            if (!res.ok) return;
-            const requests = data.requests || [];
-            document.getElementById('reqSummary').textContent = `未処理の削除申請: ${requests.length} 件`;
+        function renderStorageLists() {
+            const sysEl = document.getElementById('systemStorageList');
+            const metaEl = document.getElementById('metaStorageList');
+            const sys = overviewData.storage.system || [];
+            const meta = overviewData.storage.meta || [];
 
-            const listEl = document.getElementById('requestsList');
-            if (requests.length === 0) {
-                listEl.innerHTML = '<div class="empty">現在、削除申請はありません</div>';
+            sysEl.innerHTML = sys.length === 0
+                ? '<div class="empty">ファイルがありません</div>'
+                : sys.map(f => `
+                    <div class="file-item" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <div class="file-title">${escapeHtml(f.path)}</div>
+                            <div style="font-size:11px; color:#64748b;">${formatBytes(f.size)} / ${formatDate(f.createdAt)}</div>
+                        </div>
+                        <div class="actions">
+                            <button class="btn btn-secondary btn-sm" onclick="viewStorageFile('${escapeHtml(f.path)}')">内容を表示</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteStorageFile('${escapeHtml(f.path)}')">削除</button>
+                        </div>
+                    </div>
+                `).join('');
+
+            metaEl.innerHTML = meta.length === 0
+                ? '<div class="empty">ファイルがありません</div>'
+                : meta.map(f => `
+                    <div class="file-item ${f.isOrphan ? 'expired' : ''}" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <div>
+                            <div class="file-title">${escapeHtml(f.path)} ${f.isOrphan ? '<span class="badge badge-off">孤立</span>' : ''}</div>
+                            <div style="font-size:11px; color:#64748b;">${formatBytes(f.size)} / ${formatDate(f.createdAt)}</div>
+                        </div>
+                        <div class="actions">
+                            <button class="btn btn-secondary btn-sm" onclick="viewStorageFile('${escapeHtml(f.path)}')">内容を表示</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteStorageFile('${escapeHtml(f.path)}')">削除</button>
+                        </div>
+                    </div>
+                `).join('');
+        }
+
+        async function viewStorageFile(storagePath) {
+            const { ok, data } = await apiPost('/api/admin/storage/read', { storagePath });
+            if (!ok) return alert(data.error || '読み込みに失敗しました');
+            document.getElementById('jsonModalTitle').textContent = storagePath;
+            document.getElementById('jsonModalContent').textContent = data.content;
+            document.getElementById('jsonModal').style.display = 'flex';
+        }
+
+        async function deleteStorageFile(storagePath) {
+            if (!confirm(`${storagePath} を削除しますか？`)) return;
+            const { ok, data } = await apiPost('/api/admin/storage/delete', { storagePath });
+            alert(data.message || data.error || '削除に失敗しました');
+            if (ok) loadOverview();
+        }
+
+        function renderRequests() {
+            const reqs = overviewData.requests || [];
+            const el = document.getElementById('requestsList');
+            if (reqs.length === 0) {
+                el.innerHTML = '<div class="empty">未処理の削除申請はありません</div>';
                 return;
             }
-
-            listEl.innerHTML = requests.map(r => `
+            el.innerHTML = reqs.map(r => `
                 <div class="file-item">
                     <div class="file-title">${escapeHtml(r.filename)}</div>
                     <div class="file-sub">
@@ -372,17 +833,32 @@
         async function handleRequest(requestId, action) {
             const label = action === 'approve' ? 'ファイルを削除して申請を完了' : '申請を却下';
             if (!confirm(`${label}しますか？`)) return;
-            const res = await fetch('/api/admin/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ adminPassword, requestId, action })
-            });
-            const data = await res.json();
+            const { ok, data } = await apiPost('/api/admin/action', { requestId, action });
             alert(data.message || data.error || '処理に失敗しました');
-            if (res.ok) {
-                loadRequests();
-                loadFiles();
+            if (ok) loadOverview();
+        }
+
+        function renderLogs() {
+            const logs = overviewData.logs || [];
+            const el = document.getElementById('logsList');
+            if (logs.length === 0) {
+                el.innerHTML = '<div class="empty">操作ログはまだありません</div>';
+                return;
             }
+            el.innerHTML = logs.map(l => `
+                <div class="log-item">
+                    <span class="log-time">${escapeHtml(l.time)}</span>
+                    <span class="log-action">${escapeHtml(l.action)}</span>
+                    <span class="log-detail">${escapeHtml(l.detail)}</span>
+                </div>
+            `).join('');
+        }
+
+        async function clearLogs() {
+            if (!confirm('操作ログをすべて消去しますか？')) return;
+            const { ok, data } = await apiPost('/api/admin/logs/clear');
+            alert(data.message || data.error || '消去に失敗しました');
+            if (ok) loadOverview();
         }
     </script>
 </body>
