@@ -68,6 +68,15 @@
         .copy-btn { padding: 9px 14px; border: none; border-radius: 8px; background: #0f172a; color: #fff; font-size: 12px; font-weight: bold; cursor: pointer; }
         .warn { font-size: 11px; color: #dc2626; margin-top: 8px; line-height: 1.5; }
         .open-link { display: inline-block; margin-top: 12px; font-size: 13px; color: #4f46e5; font-weight: bold; text-decoration: none; }
+        .admin-footer {
+            margin-top: 18px; text-align: center;
+        }
+        .admin-footer a {
+            font-size: 11px; color: rgba(255,255,255,0.65); text-decoration: none;
+        }
+        .admin-footer a:hover {
+            color: #ffffff; text-decoration: underline;
+        }
     </style>
 </head>
 <body>
@@ -149,6 +158,10 @@
             <div class="warn">※ 公開者専用パスワードと削除コードは再発行できません。必ず控えておいてください。</div>
             <a id="openLink" class="open-link" href="" target="_blank">公開ページを開く ↗</a>
         </div>
+    </div>
+
+    <div class="admin-footer">
+        <a href="/admin">管理者ページ</a>
     </div>
 
     <script>
